@@ -1,86 +1,86 @@
 <div align="center">
   <img src="public/favicon.svg" width="88" height="88" alt="PHOSMA">
   <h1>PHOSMA</h1>
-  <p><em>Медленный дрейф сквозь живой свет.</em></p>
-  <p>Спокойная космическая игра о массе, инерции и терпеливом росте.</p>
+  <p><em>A slow drift through living light.</em></p>
+  <p>A calm cosmic game about mass, inertia and patient growth.</p>
   <p>
-    <a href="https://neuromask.github.io/phosma/"><img src="https://img.shields.io/badge/PLAY%20ONLINE-49c9ff?style=for-the-badge&logo=githubpages&logoColor=071a2b" alt="Играть онлайн"></a>
-    <a href="architecture/README.md"><img src="https://img.shields.io/badge/ARCHITECTURE-8ce8ff?style=for-the-badge&logo=readme&logoColor=071a2b" alt="Архитектура"></a>
+    <a href="https://neuromask.github.io/phosma/"><img src="https://img.shields.io/badge/PLAY%20ONLINE-49c9ff?style=for-the-badge&logo=githubpages&logoColor=071a2b" alt="Play online"></a>
+    <a href="architecture/README.md"><img src="https://img.shields.io/badge/ARCHITECTURE-8ce8ff?style=for-the-badge&logo=readme&logoColor=071a2b" alt="Architecture"></a>
     <img src="https://img.shields.io/badge/STAGE%20I-PLAYABLE-ffd08a?style=for-the-badge" alt="Stage I">
   </p>
-  <sub>Браузер · установка не нужна · мышь или касание</sub>
+  <sub>Browser · no install · mouse or touch</sub>
 </div>
 
 <br>
 
 <a href="https://neuromask.github.io/phosma/">
-  <img src="artifacts/menu-ru.png" alt="PHOSMA — главное меню" width="100%">
+  <img src="artifacts/menu.png" alt="PHOSMA — main menu" width="100%">
 </a>
-<p align="center"><sub>Один клик до игры — настройки и прогресс сохраняются прямо в браузере.</sub></p>
+<p align="center"><sub>One click to play — settings and progress are saved right in your browser.</sub></p>
 
-## Что такое PHOSMA?
+## What is PHOSMA?
 
-Вы — светящаяся сфера в огромном мире, где всё состоит из массы. Здесь нет оружия, таймеров и спешки: только вы, чужая экосистема и выбор — потратить часть себя, чтобы приблизиться к свету, или подождать, пока он подойдёт сам.
+You are a luminous sphere in an immense world where everything is made of mass. No weapons, no timers, no rush: just you, a living ecosystem and a choice — spend a part of yourself to move toward the light, or wait for it to come to you.
 
-Выбрасывайте массу, чтобы двигаться, поглощайте тех, кто меньше вас, и держитесь подальше от тех, кто больше. Каждое поглощение меняет вашу скорость, размер и аппетит. Ошибка стоит массы, терпение — открывает новые миры.
+Eject mass to move, absorb those smaller than you and keep your distance from those that are larger. Every absorption changes your velocity, size and appetite. A mistake costs mass; patience opens new worlds.
 
-<a href="https://neuromask.github.io/phosma/"><img src="https://img.shields.io/badge/%E2%96%B6%20%D0%98%D0%93%D0%A0%D0%90%D0%A2%D0%AC%20%D0%A1%D0%95%D0%99%D0%A7%D0%90%D0%A1-49c9ff?style=for-the-badge&logoColor=071a2b" alt="Играть сейчас"></a>
+<a href="https://neuromask.github.io/phosma/"><img src="https://img.shields.io/badge/%E2%96%B6%20PLAY%20NOW-49c9ff?style=for-the-badge&logoColor=071a2b" alt="Play now"></a>
 
-## Почему в это стоит заглянуть
+## Why it's worth a look
 
-- 🫧 **Живая еда, а не пустые точки.** В каждом мире — плотные скопления микросфер, маленьких клеток, средних хозяев, крупных, огромных и настоящих гигантов. На первом экране сразу 28–34 соседа, большинство из них съедобны уже в первые секунды.
-- ⚖️ **Физика без декораций.** Масса — это площадь, радиус растёт как корень из массы, а поглощение переносит импульс. Гигант в 80–200 раз тяжелее стартовой клетки действительно огромен; это не переключение спрайта.
-- 🚀 **Движение нужно заслужить.** Маленькая клетка слабо разгоняется и дорого платит за каждый импульс. С ростом растёт масса одного выброса, сила толчка и потолок скорости, а инерция позволяет подолгу идти накатом. Мгновенного бесплатного ускорения при поглощении нет.
-- 🧭 **Прогресс виден по добыче.** Сначала вы едите микросферы и мелких, потом открываются средние, крупные, огромные и, наконец, гиганты. Цель каждой главы — не просто «стать больше», а добраться до нового уровня пищевой цепочки.
-- 🛰 **Кокпит без лишнего шума.** Телеметрия в правом верхнем углу показывает скорость, массу, дистанцию до края мира и живую карту сектора. Панель сворачивается одной стрелкой и не закрывает игру.
-- 🎧 **Космос, который звучит.** Тихий процедурный эмбиент, звон поглощения, пентатонические капли выбросов и отдельные звуковые темы для роста, победы и возвращения. Всё генерируется в браузере — никаких аудиофайлов.
+- 🫧 **Living food, not empty dots.** Every world is packed with shoals of microspheres, small cells, medium hosts, large wanderers, huge leviathans and true giants. The first screen already holds 28–34 neighbours, and most of them are edible from the very first seconds.
+- ⚖️ **Physics you can see.** Mass is area; radius grows with the square root of mass, and absorption transfers momentum. A giant 80–200× heavier than your starting cell is genuinely enormous — no sprite-swapping tricks.
+- 🚀 **Movement is earned.** A small cell accelerates slowly and pays dearly for every pulse. As you grow, so do the mass per ejection, the kick and the speed ceiling, while inertia lets you coast for a long time. Growth never gives you free velocity.
+- 🧭 **Progress you can taste.** First come microspheres and small cells; then medium, large, huge and finally giants. Each chapter's goal is not merely “get bigger” — it is reaching a new link in the food chain.
+- 🛰 **A cockpit without clutter.** The top-right telemetry panel shows speed, mass, distance to the world edge and a live sector map. It folds away with one arrow and never covers the action.
+- 🎧 **A cosmos that sounds alive.** Quiet procedural ambience, absorption chimes, pentatonic ejection droplets and dedicated themes for growth, victory and return. Everything is generated in the browser — no audio files.
 
-## Взгляните поближе
+## Take a closer look
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="artifacts/ejection.png" width="100%" alt="Выброс массы и поглощение"><br><sub><b>Капля за каплей.</b> Выброс уносит массу к цели, вы отталкиваетесь в обратную сторону.</sub></td>
-    <td width="50%" valign="top"><img src="artifacts/boundary-bottom.png" width="100%" alt="Светящаяся граница мира"><br><sub><b>Живая галактическая граница.</b> Край мира светится туманностями и звёздной пылью.</sub></td>
+    <td width="50%" valign="top"><img src="artifacts/ejection.png" width="100%" alt="Ejecting mass and absorbing prey"><br><sub><b>Drop by drop.</b> Ejected mass flies toward your aim while you recoil the other way.</sub></td>
+    <td width="50%" valign="top"><img src="artifacts/boundary-bottom.png" width="100%" alt="The glowing galactic rim"><br><sub><b>A living galactic rim.</b> The edge of the world glows with nebulae and stardust.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="artifacts/zen.png" width="100%" alt="Режим Zen"><br><sub><b>Zen.</b> Бесконечный дрейф без обязательной цели — просто дышите и растите.</sub></td>
-    <td width="50%" valign="top"><img src="artifacts/levels.png" width="100%" alt="Выбор главы кампании"><br><sub><b>Три главы кампании.</b> First Drift, Inertia и Predator and Prey — со своими мирами и целями.</sub></td>
+    <td width="50%" valign="top"><img src="artifacts/zen.png" width="100%" alt="Zen mode"><br><sub><b>Zen.</b> An endless drift with no mandatory goal — simply breathe and grow.</sub></td>
+    <td width="50%" valign="top"><img src="artifacts/levels.png" width="100%" alt="Campaign chapter selection"><br><sub><b>Three campaign chapters.</b> First Drift, Inertia and Predator and Prey, each with its own world and goals.</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="artifacts/mobile-game.png" width="300" alt="PHOSMA на телефоне">
-  <br><sub>На телефоне — тот же мир, тот же кокпит и управление касанием.</sub>
+  <img src="artifacts/mobile-game.png" width="300" alt="PHOSMA on a phone">
+  <br><sub>On a phone it is the same world, the same cockpit and touch controls.</sub>
 </p>
 
-## Как играть
+## How to play
 
-| Действие | Управление |
+| Action | Control |
 |---|---|
-| Двигаться | Наведите указатель на точку и удерживайте — выброшенная масса полетит к цели, а вас оттолкнёт в противоположную сторону |
-| Сменить темп | `Q` / `E` или кнопки `−` / `+` в телеметрии |
-| Пауза | `Пробел` или кнопка паузы |
-| Свернуть/развернуть телеметрию | Стрелка в шапке панели справа вверху |
-| Изменить направление тяги | Настройки → «Обычное» / «Инвертированное» |
+| Move | Point at a spot and hold — ejected mass flies toward it while you recoil the opposite way |
+| Change time flow | `Q` / `E` or the `−` / `+` buttons in telemetry |
+| Pause | `Space` or the pause button |
+| Collapse / expand telemetry | Arrow in the top-right panel header |
+| Change thrust direction | Settings → Normal / Inverted |
 
-**Главное правило:** поглотить можно только организм, который заметно меньше вас — с преимуществом радиуса 8%. Всё, что больше, само может вами поужинать. Несколько маленьких соседей можно поглощать одновременно, пока идёт основная трапеза.
+**The main rule:** you can absorb only organisms clearly smaller than you — with an 8% radius advantage. Anything larger may eat you. You can drain several small neighbours at once while a meal is already in progress.
 
-На телефоне наведите палец на точку и удерживайте касание; панель телеметрии стартует свёрнутой, чтобы не мешать обзору.
+On mobile, point with your finger and hold; the telemetry panel starts collapsed to keep your view clear.
 
-## Миры и цели
+## Worlds and goals
 
-| Глава | Мир | Ваша масса | Характер |
+| Chapter | World | Your mass | Character |
 |---|---|---:|---|
-| **First Drift** | 33 000 × 17 500 | 20 → 260 | Первые микросферы, плотные косяки и первые крупные цели |
-| **Inertia** | 36 500 × 19 500 | 22 → 900 | Простор для наката, огромные левиафаны и терпение |
-| **Predator and Prey** | 40 000 × 21 000 | 25 → 3 000 | Охота на гигантов в их собственных экосистемах |
-| **Zen** | 16 000 × 10 000 | без цели | Бесконечный дрейф, рост и автоматическое возвращение после ошибки |
+| **First Drift** | 33,000 × 17,500 | 20 → 260 | First microspheres, dense shoals and the first large targets |
+| **Inertia** | 36,500 × 19,500 | 22 → 900 | Room to coast, huge leviathans and patience |
+| **Predator and Prey** | 40,000 × 21,000 | 25 → 3,000 | Hunting giants in ecosystems of their own |
+| **Zen** | 16,000 × 10,000 | no goal | Endless drift, growth and automatic return after a mistake |
 
-Шкала жизни в игре — от **микросфер 0.1–0.3×** массы игрока до **гигантов 80–200×**: `микросферы → маленькие → средние → крупные → огромные → гиганты`. Один и тот же организм может быть смертельным в начале главы и стать законной добычей после нескольких удачных поглощений.
+The life scale runs from **microspheres at 0.1–0.3×** the player's mass up to **giants at 80–200×**: `microspheres → small → medium → large → huge → giants`. The same organism can be lethal at the start of a chapter and become fair prey after a few good meals.
 
-## Запустить локально
+## Run it locally
 
-Нужны Node.js 20.19+ или 22.12+ и браузер с WebGL 2.
+You will need Node.js 20.19+ or 22.12+ and a browser with WebGL 2.
 
 ```bash
 git clone https://github.com/neuromask/phosma.git
@@ -89,45 +89,29 @@ npm ci
 npm run dev
 ```
 
-Production-сборка:
+Production build:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-Сборка использует относительные пути и автоматически публикуется на GitHub Pages при каждом пуше в `main`.
+The build uses relative asset paths and is automatically published to GitHub Pages on every push to `main`.
 
-## Под капотом
+## Under the hood
 
-PHOSMA собрана на **PixiJS 8** и **WebGL 2** с собственным GLSL-шейдером объёмных сфер, процедурными туманностями, звёздами и галактиками. Движение, столкновения, поглощение и генерация мира написаны на чистом JavaScript; звук синтезируется через Web Audio API. В проекте нет внешних изображений, шрифтов или аудиофайлов.
+PHOSMA is built on **PixiJS 8** and **WebGL 2** with custom GLSL shaders for its volumetric spheres, procedural nebulae, stars and galaxies. Movement, collisions, absorption and world generation are pure JavaScript; sound is synthesized through the Web Audio API. There are no external image, font or audio assets.
 
 [![Architecture docs](https://img.shields.io/badge/ARCHITECTURE%20%26%20TECHNICAL%20REFERENCE-8ce8ff?style=for-the-badge&logo=readme&logoColor=071a2b)](architecture/README.md)
 
-В [архитектурной документации](architecture/README.md) — формулы физики, устройство мира, массовые классы, генерация экосистем, параметры камеры и отчёты о проверках. Коротко о проекте:
+The [architecture docs](architecture/README.md) cover the physics formulas, world structure, mass classes, ecosystem generation, camera parameters and verification reports. In short:
 
-- **29** детерминированных модульных тестов;
-- детерминированный автопилот проходит все три главы кампании;
-- браузерный smoke-тест проверяет Desktop и Mobile;
-- исходники: [github.com/neuromask/phosma](https://github.com/neuromask/phosma);
-- играть: [neuromask.github.io/phosma](https://neuromask.github.io/phosma/).
-
-<details>
-<summary><b>English overview</b></summary>
-
-<br>
-
-**PHOSMA** is a calm, purely 2D cosmic cell game about mass, inertia and patient growth. You are a luminous sphere in a dense, living ecosystem: eject part of your own mass to steer, absorb organisms that are clearly smaller than you, and give larger ones a wide berth.
-
-- **Three hand-authored chapters** — First Drift, Inertia and Predator and Prey — plus an endless Zen mode.
-- **Six physical mass tiers** from microspheres (0.1–0.3× the starter) to genuine giants (80–200×), with radius derived from √mass.
-- **Mass-scaled movement:** the ejected pulse, speed ceiling and inertia all grow with your colony; growth itself never injects velocity.
-- **A living sky, a cockpit HUD and a procedural soundtrack** — no external image, font or audio assets.
-
-[Play in browser](https://neuromask.github.io/phosma/) · [Architecture & technical reference](architecture/README.md) · [Source on GitHub](https://github.com/neuromask/phosma)
-
-</details>
+- **29** deterministic unit tests;
+- a deterministic autopilot completes all three campaign chapters;
+- a browser smoke test covers desktop and mobile;
+- source: [github.com/neuromask/phosma](https://github.com/neuromask/phosma);
+- play: [neuromask.github.io/phosma](https://neuromask.github.io/phosma/).
 
 ---
 
-<p align="center"><sub>Stage I — играбельный MVP. Сделано с любовью к медленным играм и большим пустым пространствам, в которых есть жизнь.</sub></p>
+<p align="center"><sub>Stage I — a playable MVP. Made with love for slow games and the big quiet spaces where life can grow.</sub></p>

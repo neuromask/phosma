@@ -114,4 +114,7 @@ The [architecture docs](architecture/README.md) cover the physics formulas, worl
 
 ---
 
+<p align="center">
+  <a href="https://github.com/neuromask/phosma">GitHub</a> · <a href="https://t.me/neuromask">neuromask</a> · © 2027
+</p>
 <p align="center"><sub>Stage I — a playable MVP. Made with love for slow games and the big quiet spaces where life can grow.</sub></p>

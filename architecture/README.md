@@ -196,6 +196,10 @@ npm run test:balance
 
 The production build used for delivery was produced by `npm run build` into [`dist/`](../dist/) with Vite 8.4.6 and PixiJS 8.24.0 (WebGL preference, no WebGPU dependency). `package-lock.json` is committed for reproducible `npm install`/`npm ci`.
 
+## Analytics
+
+Production pages load **Google Tag Manager** container `GTM-TBKFJ3CC` (GTM account **Phosma**) via the snippet in [`index.html`](../index.html). The container's published version *Initial GA4 tracking for Phosma* runs the `phosma` **Google Analytics** tag on Initialization – All Pages. It is linked to the **Phosma Web** stream under the **Nuforms Design** Google Analytics account (`33566917`): measurement ID `G-SHWGD4HTNQ`, stream ID `16668947949`. The GTM snippet provides `window.dataLayer` and `gtag()`; no second direct `gtag.js` loader is added, so page views are not counted twice. Enhanced measurement is enabled on the stream.
+
 ## Known limitations (Stage I)
 
 - Only the first three campaign chapters exist; the wider campaign and four special mechanics are Stage 2 as stated in the brief. Theme and quality selectors are Stage 3 and not present, so the Deep Ether palette and one fixed high-quality render path are used.

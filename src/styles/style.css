@@ -700,6 +700,40 @@ svg {
   text-align: center;
 }
 
+.menu__credits {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 0 auto;
+  padding: 2px 0 clamp(3px, 0.6vh, 8px);
+  color: rgba(137, 166, 187, 0.56);
+  font-size: 0.62rem;
+  letter-spacing: 0.055em;
+  line-height: 1.5;
+  pointer-events: auto;
+}
+
+.menu__credits a {
+  color: rgba(190, 225, 240, 0.78);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.menu__credits a:hover,
+.menu__credits a:focus-visible {
+  color: #d7f5ff;
+  border-color: rgba(160, 225, 247, 0.45);
+}
+
+.menu__credits span[aria-hidden] {
+  color: rgba(137, 166, 187, 0.3);
+}
+
 .menu__version {
   position: absolute;
   right: clamp(22px, 4.6vw, 68px);
@@ -2789,6 +2823,12 @@ svg {
     padding-bottom: 3px;
   }
 
+  .menu__credits {
+    gap: 3px 8px;
+    padding-bottom: 2px;
+    font-size: 0.59rem;
+  }
+
   .display-title {
     font-size: clamp(2.2rem, 11vw, 3.1rem);
   }
@@ -3113,6 +3153,10 @@ svg {
   }
 
   .menu__footer {
+    display: none;
+  }
+
+  .menu__credits {
     display: none;
   }
 

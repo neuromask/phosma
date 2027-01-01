@@ -24,6 +24,9 @@ export default {
     zenHint: 'Дрейф без конца',
     settings: 'Настройки',
     footer: 'Удерживайте, чтобы отдавать свет. Дрейфуйте в обратную сторону.',
+    credits: 'Автор и ссылки',
+    github: 'PHOSMA на GitHub',
+    telegram: 'Автор в Telegram — neuromask',
     version: 'Этап I',
   },
   levels: {

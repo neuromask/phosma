@@ -421,6 +421,13 @@ export class UIController {
       '    </nav>',
       '  </div>',
       `  <p class="menu__footer">${this.t('menu.footer')}</p>`,
+      `  <nav class="menu__credits" aria-label="${this.t('menu.credits')}">`,
+      `    <a href="https://github.com/neuromask/phosma" target="_blank" rel="noopener noreferrer" title="${this.t('menu.github')}">GitHub</a>`,
+      '    <span aria-hidden="true">·</span>',
+      `    <a href="https://t.me/neuromask" target="_blank" rel="noopener noreferrer" title="${this.t('menu.telegram')}">neuromask</a>`,
+      '    <span aria-hidden="true">·</span>',
+      '    <span>© 2027</span>',
+      '  </nav>',
       `  <p class="menu__version" aria-hidden="true">${this.t('menu.version')}</p>`,
       '</section>',
     ].join('\n');

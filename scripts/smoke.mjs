@@ -119,6 +119,30 @@ async function desktopJourney(page) {
   assert.equal(state.bodyCount, 40, 'ambient menu field is alive');
   assert.equal(state.audio.ready, false, 'AudioContext waits for a user gesture');
   assert.equal(await page.title(), 'PHOSMA — A slow drift through living light.');
+  const footerLinks = await page.locator('.menu__credits a').evaluateAll((links) =>
+    links.map((link) => ({
+      text: link.textContent.trim(),
+      href: link.href,
+      target: link.target,
+      rel: link.rel,
+    })),
+  );
+  assert.deepEqual(
+    footerLinks.map((link) => link.href),
+    ['https://github.com/neuromask/phosma', 'https://t.me/neuromask'],
+    'menu footer links GitHub and the author',
+  );
+  assert.ok(footerLinks.every((link) => link.target === '_blank' && link.rel.includes('noopener')));
+  assert.match(await page.locator('.menu__credits').innerText(), /© 2027/);
+  assert.equal(
+    await page.evaluate(
+      () =>
+        Array.isArray(window.dataLayer) &&
+        window.dataLayer.some((entry) => entry && entry.event === 'gtm.js'),
+    ),
+    true,
+    'GTM dataLayer and gtm.js bootstrap are present',
+  );
   await page.waitForTimeout(650);
   await page.screenshot({ path: path.join(artifacts, 'menu.png') });
 
@@ -211,6 +235,11 @@ async function desktopJourney(page) {
   assert.ok(collapsedBox.x > 1000, 'collapsed telemetry remains anchored at the right');
   assert.ok(collapsedBox.y <= dockedBox.y + 2, 'collapsed telemetry stays anchored at the top');
   assert.ok(collapsedBox.height < 60, 'the telemetry body retracts upward to a compact header');
+  await page.waitForFunction(
+    () => document.querySelector('.telemetry__drawer').getBoundingClientRect().height < 1,
+    null,
+    { timeout: 3000 },
+  );
   const collapsedDrawerBox = await page.locator('.telemetry__drawer').boundingBox();
   assert.ok(collapsedDrawerBox.height < 1, 'no empty padding/gap remains below the collapsed header');
   const collapsedArrow = await page.locator('.telemetry__toggle svg').evaluate(

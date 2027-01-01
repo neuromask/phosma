@@ -24,6 +24,9 @@ export default {
     zenHint: 'Drift without end',
     settings: 'Settings',
     footer: 'Hold to release light. Drift the other way.',
+    credits: 'Credits and links',
+    github: 'PHOSMA on GitHub',
+    telegram: 'Author on Telegram — neuromask',
     version: 'Stage I',
   },
   levels: {

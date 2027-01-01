@@ -106,7 +106,7 @@ test('infinite campaign worlds open dense, deterministic fields with the full ma
     assert.equal(sim.world.infinite, true);
     assert.equal(Number.isFinite(sim.world.width), false, 'no final world width');
     assert.equal(Number.isFinite(sim.world.height), false, 'no final world height');
-    assert.equal(sim.timeScale, 0.5);
+    assert.equal(sim.timeScale, 1);
     assert.equal(sim.targetMass, level.targetMass);
     assert.equal(player.mass, level.player.mass);
     assert.equal(player.vx, 0);
@@ -536,10 +536,10 @@ test('campaign speed presets cover slow, normal and accelerated flow and ease sm
   const sim = createCampaignSimulation(0);
   const seen = [sim.targetTimeScale];
   for (let i = 0; i < 3; i += 1) seen.push(sim.changeTimeScale(1));
-  assert.deepEqual(seen, [0.5, 0.75, 1, 1.5]);
-  assert.equal(sim.timeScale, 0.5, 'target changes are not instant');
+  assert.deepEqual(seen, [1, 1.5, 2, 2]);
+  assert.equal(sim.timeScale, 1, 'target changes are not instant');
   sim.update(1 / 30, null);
-  assert.ok(sim.timeScale > 0.5 && sim.timeScale < 1.5, 'time scale eases toward target');
+  assert.ok(sim.timeScale > 1 && sim.timeScale < 2, 'time scale eases toward target');
   sim.changeTimeScale(1);
   assert.equal(sim.targetTimeScale, 2, 'accelerated flow is available');
   sim.changeTimeScale(-1);

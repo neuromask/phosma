@@ -64,7 +64,7 @@ Eject mass to move, absorb those smaller than you and keep your distance from th
 | Action | Control |
 |---|---|
 | Move | Point at a spot and hold — ejected mass flies toward it while you recoil the opposite way |
-| Change time flow | `Q` / `E` or the `−` / `+` buttons in telemetry (slow `0.1×` to accelerated `2.0×`) |
+| Change time flow | `Q` / `E` or the `−` / `+` buttons in telemetry (starts at normal `1×`; slow `0.1×` to accelerated `2.0×`) |
 | Pause | `Space` or the pause button |
 | Collapse / expand telemetry | Arrow in the top-right panel header |
 | Change thrust direction | Settings → Normal / Inverted |

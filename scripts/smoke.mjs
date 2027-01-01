@@ -128,7 +128,7 @@ async function desktopJourney(page) {
   assert.equal(state.sector.sectorY, 0);
   assert.equal(state.player.mass, 20);
   assert.equal(state.targetMass, 260);
-  assert.equal(state.timeScale, 0.5);
+  assert.equal(state.timeScale, 1);
   assert.equal(state.ui.tutorialVisible, true);
   assert.equal(state.audio.state, 'running', 'audio starts after a real gesture');
   assert.ok(state.bodyCount > 500, 'a dense local population is instantiated');

@@ -390,7 +390,7 @@ export class Game {
       mass: 0,
       targetMass: null,
       progress: 0,
-      timeScale: 0.5,
+      timeScale: GAME_CONFIG.timeScale.default,
       canSlow: false,
       canFast: false,
       tutorialKey: null,

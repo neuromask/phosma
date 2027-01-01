@@ -1,4 +1,5 @@
 import { CAMPAIGN_LEVELS } from '../config/levels.js';
+import { GAME_CONFIG } from '../config/gameConfig.js';
 import { GamePhase } from '../core/GameState.js';
 
 const TOTAL_LEVELS = CAMPAIGN_LEVELS.length;
@@ -582,7 +583,7 @@ export class UIController {
     const sectorDensity = clamp01(payload.sectorDensity ?? 0);
     const sectorLabel = `${payload.sectorX ?? 0}, ${payload.sectorY ?? 0}`;
     const massText = this.fmt(payload.mass ?? 0, 1);
-    const speedText = this.fmt(payload.timeScale ?? 0.5, 2);
+    const speedText = this.fmt(payload.timeScale ?? GAME_CONFIG.timeScale.default, 2);
     const collapsed = this.telemetryCollapsed;
     const muted = Boolean(this.state.settings.muted);
     return [
@@ -654,7 +655,7 @@ export class UIController {
       '    </div>',
       '    <footer class="telemetry__foot">',
       `      <span class="telemetry__foot-item"><span>${this.t('telemetry.time')}</span><b data-tm="time">${this.i18n.formatTime(payload.gameTime ?? 0)}</b></span>`,
-      `      <span class="telemetry__foot-item"><span>${this.t('telemetry.flow')}</span><b data-tm="flow">${this.fmt(payload.timeScale ?? 0.5, 2)}×</b></span>`,
+      `      <span class="telemetry__foot-item"><span>${this.t('telemetry.flow')}</span><b data-tm="flow">${this.fmt(payload.timeScale ?? GAME_CONFIG.timeScale.default, 2)}×</b></span>`,
       '      <span class="telemetry__signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>',
       '    </footer>',
       '  </div>',
@@ -1086,7 +1087,7 @@ export class UIController {
       if (fill) fill.style.transform = `scaleX(${progress.toFixed(4)})`;
     }
 
-    const speedText = this.fmt(model.timeScale ?? 0.5, 2);
+    const speedText = this.fmt(model.timeScale ?? GAME_CONFIG.timeScale.default, 2);
     setText('[data-hud="speed"]', speedText);
     const speedWrap = this.hudLayer.querySelector('[data-hud="speed-wrap"]');
     const speedLabel = this.t('hud.speedAria', { speed: speedText });
@@ -1114,7 +1115,7 @@ export class UIController {
     setTm('absorbed', String(model.absorbed ?? 0));
     setTm('sector', `${model.sectorX ?? 0}, ${model.sectorY ?? 0}`);
     setTm('time', this.i18n.formatTime(model.gameTime ?? 0));
-    setTm('flow', `${this.fmt(model.timeScale ?? 0.5, 2)}×`);
+    setTm('flow', `${this.fmt(model.timeScale ?? GAME_CONFIG.timeScale.default, 2)}×`);
 
     const speedRatio = clamp01((model.speed ?? 0) / Math.max(1, model.maxSpeed ?? 98));
     const speedBar = telemetryPanel.querySelector('[data-tm="speed-bar"]');

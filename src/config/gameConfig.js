@@ -2,8 +2,8 @@
  * Central tuning for PHOSMA.
  *
  * Physics values are expressed in world units and simulated seconds. The default
- * time scale of 0.5 means a body travelling at 40 u/s crosses a 1370 u viewport
- * in roughly 68 real seconds.
+ * time scale of 1 means simulation time starts equal to real time; the player can
+ * slow the flow to 0.1x or accelerate it to 2x.
  */
 export const GAME_CONFIG = Object.freeze({
   physics: {
@@ -218,7 +218,7 @@ export const GAME_CONFIG = Object.freeze({
   timeScale: {
     min: 0.1,
     max: 2.0,
-    default: 0.5,
+    default: 1.0,
     presets: [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0],
     smoothingRate: 4.5,
   },

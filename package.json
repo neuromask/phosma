@@ -1,0 +1,33 @@
+{
+  "name": "phosma-2d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PHOSMA — a slow 2D cosmic cell game with volumetric-looking life.",
+  "homepage": "https://neuromask.github.io/phosma-2d/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/neuromask/phosma-2d.git"
+  },
+  "bugs": {
+    "url": "https://github.com/neuromask/phosma-2d/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node scripts/run-tests.mjs",
+    "test:balance": "node scripts/playthrough.mjs",
+    "test:browser": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "pixi.js": "^8.24.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}

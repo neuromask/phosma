@@ -194,6 +194,8 @@ export default {
     progress: 'Growth progress',
     closeSettings: 'Close settings',
     pauseSim: 'Pause the simulation',
+    muteSim: 'Mute sound',
+    unmuteSim: 'Unmute sound',
     slower: 'Decrease simulation speed',
     faster: 'Increase simulation speed',
   },

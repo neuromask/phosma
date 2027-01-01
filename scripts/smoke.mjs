@@ -226,6 +226,11 @@ async function desktopJourney(page) {
     true,
     'pause remains reachable in the collapsed top-right bar',
   );
+  assert.equal(
+    await page.locator('.telemetry__mute').isVisible(),
+    true,
+    'sound mute remains reachable in the collapsed top-right bar',
+  );
   await page.screenshot({ path: path.join(artifacts, 'telemetry-collapsed.png') });
   await page.locator('.telemetry__toggle').click();
   await page.waitForTimeout(600);
@@ -238,6 +243,48 @@ async function desktopJourney(page) {
     await page.locator('.telemetry__toggle').getAttribute('aria-expanded'),
     'true',
   );
+  assert.equal(
+    await page.locator('.telemetry [data-hud="mute"]').count(),
+    1,
+    'sound mute lives in the telemetry header',
+  );
+  assert.equal(await page.locator('.telemetry__flow-title').textContent(), 'Flow');
+  assert.match(
+    (await page.locator('[data-hud="speed-wrap"]').getAttribute('title')) ?? '',
+    /0\.50/,
+    'the flow value has a descriptive title tooltip',
+  );
+  const expandedBody = await page.locator('.telemetry__body').evaluate((element) => ({
+    overflowY: getComputedStyle(element).overflowY,
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  assert.ok(
+    !['auto', 'scroll'].includes(expandedBody.overflowY),
+    'telemetry body has no scroll container',
+  );
+  assert.ok(
+    expandedBody.scrollHeight <= expandedBody.clientHeight + 1,
+    'expanded telemetry content fits without an internal scrollbar',
+  );
+  assert.equal(
+    await page.locator('.telemetry [data-hud="mute"]').getAttribute('aria-pressed'),
+    'false',
+  );
+  await page.locator('.telemetry [data-hud="mute"]').click();
+  await page.waitForTimeout(80);
+  assert.equal((await snap(page)).settings.muted, true, 'the HUD mute button changes the saved setting');
+  assert.equal(
+    await page.locator('.telemetry [data-hud="mute"]').getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(
+    await page.locator('.telemetry [data-hud="mute"]').getAttribute('aria-label'),
+    'Unmute sound',
+  );
+  await page.locator('.telemetry [data-hud="mute"]').click();
+  await page.waitForTimeout(80);
+  assert.equal((await snap(page)).settings.muted, false, 'the HUD mute button can be toggled back');
 
   // Aim, click ejection and real-time release behaviour.
   await page.mouse.move(930, 535);

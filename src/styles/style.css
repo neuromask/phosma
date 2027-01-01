@@ -1430,6 +1430,7 @@ svg {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 6px;
   margin-left: auto;
 }
 
@@ -1447,6 +1448,40 @@ svg {
 .telemetry__pause:hover {
   background: rgba(123, 206, 236, 0.12);
   transform: none;
+}
+
+.telemetry__mute {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  padding: 9px;
+  border: 1px solid rgba(157, 218, 244, 0.12);
+  border-radius: 11px;
+  background: rgba(113, 180, 215, 0.06);
+  color: rgba(223, 245, 250, 0.88);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.telemetry__mute svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  stroke: none;
+}
+
+.telemetry__mute:hover {
+  border-color: rgba(163, 225, 249, 0.3);
+  background: rgba(123, 206, 236, 0.12);
+}
+
+.telemetry__mute.is-muted {
+  border-color: rgba(255, 185, 130, 0.26);
+  background: rgba(255, 170, 108, 0.09);
+  color: #ffc69a;
 }
 
 .telemetry__pulse {
@@ -1551,15 +1586,12 @@ svg {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 11px 15px;
   opacity: 1;
   transform: translateY(0);
   transition: opacity 0.28s ease, transform 0.46s var(--ease-out),
     padding-top 0.46s var(--ease-out), padding-bottom 0.46s var(--ease-out);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(134, 192, 220, 0.24) transparent;
 }
 
 .telemetry.is-collapsed .telemetry__body {
@@ -1609,8 +1641,19 @@ svg {
 
 .telemetry__controls {
   display: flex;
+  flex-direction: column;
   flex: none;
-  align-items: center;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.telemetry__flow-title {
+  color: rgba(165, 202, 222, 0.69);
+  font-size: 0.54rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  line-height: 1.25;
+  text-transform: uppercase;
 }
 
 .telemetry__controls .speed-pill {
@@ -2872,7 +2915,8 @@ svg {
     padding: 8px;
   }
 
-  .telemetry__pause {
+  .telemetry__pause,
+  .telemetry__mute {
     width: 34px;
     height: 34px;
     padding: 9px;
@@ -3022,6 +3066,14 @@ svg {
   }
 
   .hints {
+    display: none;
+  }
+}
+
+/* Tiny landscape phones: when the user expands telemetry there is not enough
+   vertical room for the map. Drop it instead of clipping the lower readouts. */
+@media (max-width: 760px) and (max-height: 540px) {
+  .telemetry__map {
     display: none;
   }
 }

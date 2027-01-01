@@ -19,6 +19,10 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>',
   pause:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2"/></svg>',
+  sound:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2h3.8L13 5.3v13.4l-5.2-3.9H4z"/><path d="M15.8 8.8a4.7 4.7 0 0 1 0 6.4M18.5 6.3a8.4 8.4 0 0 1 0 11.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  mute:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2h3.8L13 5.3v13.4l-5.2-3.9H4z"/><path d="M16 9.3l5 5.4M21 9.3l-5 5.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
   close:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back:
@@ -502,6 +506,7 @@ export class UIController {
     const massText = this.fmt(payload.mass ?? 0, 1);
     const speedText = this.fmt(payload.timeScale ?? 0.5, 2);
     const collapsed = this.telemetryCollapsed;
+    const muted = Boolean(this.state.settings.muted);
     const nearRim = rimRatio > RIM_NEAR_THRESHOLD;
     const atRim = rimRatio > RIM_AT_THRESHOLD;
 
@@ -516,6 +521,7 @@ export class UIController {
       `      <span class="telemetry__live">${this.t('telemetry.live')}</span>`,
       '    </div>',
       '    <div class="telemetry__header-actions">',
+      `      <button type="button" class="telemetry__mute${muted ? ' is-muted' : ''}" data-action="toggle-setting" data-key="muted" data-hud="mute" aria-pressed="${muted}" aria-label="${this.t(muted ? 'aria.unmuteSim' : 'aria.muteSim')}" title="${this.t(muted ? 'aria.unmuteSim' : 'aria.muteSim')}">${muted ? ICONS.mute : ICONS.sound}</button>`,
       `      <button type="button" class="hud-pause telemetry__pause" data-action="pause" aria-label="${this.t('aria.pauseSim')}" title="${this.t('hud.pause')}">${ICONS.pause}</button>`,
       '    </div>',
       '  </header>',
@@ -527,9 +533,10 @@ export class UIController {
       `        <span class="telemetry__mass-value" data-hud="mass" data-tm="mass">${massText}</span>`,
       '      </div>',
       '      <div class="telemetry__controls">',
+      `        <span class="telemetry__flow-title">${this.t('telemetry.flow')}</span>`,
       `        <div class="speed-pill" role="group" aria-label="${this.t('hud.flow')}">`,
       `          <button type="button" class="hud-step" data-action="slower" data-hud="slower" aria-label="${this.t('aria.slower')}" title="${this.t('hud.slower')}" ${payload.canSlow ? '' : 'disabled'}>−</button>`,
-      `          <div class="hud-speed" data-hud="speed-wrap" role="status" aria-label="${this.t('hud.speedAria', { speed: speedText })}"><span data-hud="speed">${speedText}</span><span class="hud-speed__unit">×</span></div>`,
+      `          <div class="hud-speed" data-hud="speed-wrap" role="status" aria-label="${this.t('hud.speedAria', { speed: speedText })}" title="${this.t('hud.speedAria', { speed: speedText })}"><span data-hud="speed">${speedText}</span><span class="hud-speed__unit">×</span></div>`,
       `          <button type="button" class="hud-step" data-action="faster" data-hud="faster" aria-label="${this.t('aria.faster')}" title="${this.t('hud.faster')}" ${payload.canFast ? '' : 'disabled'}>+</button>`,
       '        </div>',
       '      </div>',
@@ -1000,7 +1007,9 @@ export class UIController {
     const speedText = this.fmt(model.timeScale ?? 0.5, 2);
     setText('[data-hud="speed"]', speedText);
     const speedWrap = this.hudLayer.querySelector('[data-hud="speed-wrap"]');
-    speedWrap?.setAttribute('aria-label', this.t('hud.speedAria', { speed: speedText }));
+    const speedLabel = this.t('hud.speedAria', { speed: speedText });
+    speedWrap?.setAttribute('aria-label', speedLabel);
+    speedWrap?.setAttribute('title', speedLabel);
     const slower = this.hudLayer.querySelector('[data-hud="slower"]');
     const faster = this.hudLayer.querySelector('[data-hud="faster"]');
     if (slower) slower.disabled = !model.canSlow;

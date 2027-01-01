@@ -44,7 +44,7 @@ export class Camera2D {
     const growth = clamp(
       Math.pow(radiusRatio, this.config.growthExponent),
       this.config.minGrowthZoom,
-      1,
+      this.config.maxGrowthZoom ?? 64,
     );
     return this.baseZoom * growth;
   }
@@ -110,6 +110,7 @@ export class Camera2D {
 
   clampToWorld() {
     if (!this.world) return;
+    if (this.world.infinite) return;
     const halfWidth = this.width / (2 * this.zoom);
     const halfHeight = this.height / (2 * this.zoom);
     const { width, height } = this.world;

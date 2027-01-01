@@ -349,53 +349,52 @@ void main() {
     float wrap = ndl * 0.74 + 0.26;
     float limb = pow(1.0 - min(z, 1.0), 2.2);
 
-    // A slowly warped, two-layer procedural plasma.
     float phase = uSeed * 43.7 + 2.0;
     vec2 q = ps * 2.25 + vec2(phase * 0.37, phase * 0.21);
     float t = uTime;
-    vec2 warp = vec2(
-      sin(q.y * 1.9 + t * 0.16 + phase),
-      cos(q.x * 1.6 - t * 0.13 + phase * 0.7)
-    ) * 0.24;
-    float f1 = fbm3(q * 1.25 + warp + vec2(t * 0.034, -t * 0.023) + phase);
-    float f2 = fbm3(q * 2.35 - warp * 1.35 + vec2(-t * 0.040, t * 0.029) - phase * 0.6);
-    float plasma = clamp(f1 * 0.62 + f2 * 0.38, 0.0, 1.0);
-    float veins = pow(clamp(1.0 - abs(2.0 * f1 - 1.0), 0.0, 1.0), 5.0);
-
-    // Diffuse body, hot core, Fresnel-like membrane and inner shadow.
-    color = mix(uEdge, uMid, smoothstep(0.08, 0.92, wrap + (plasma - 0.5) * 0.46));
-    color = mix(color, uCore, pow(smoothstep(0.10, 1.0, wrap), 2.6) * (0.25 + 0.46 * f1));
-    color += uMid * plasma * 0.28 * (0.40 + 0.60 * wrap);
-    color += uRim * veins * 0.36 * (0.35 + wrap);
-    color += uRim * limb * 0.50;
-    color += uRim * limb * (0.5 + 0.5 * sin(atan(ps.y, ps.x) * 3.0 + t * 0.5 + phase + f1 * 4.0)) * 0.14;
-    color *= 0.82 + 0.30 * wrap;
     float nucleus = exp(-dot(ps, ps) * 3.0);
-    color += uCore * nucleus * (0.20 + 0.22 * f1);
-
-    // Consistent upper-left key light and a glossy, soft-edged highlight.
     vec3 halfVector = normalize(lightDir + viewDir);
     float specular = pow(max(dot(normal, halfVector), 0.0), 46.0);
-    color += vec3(1.0, 0.96, 0.90) * specular * 0.80;
     float broad = pow(max(dot(normal, normalize(vec3(-0.25, -0.35, 0.90))), 0.0), 10.0);
-    color += uRim * broad * 0.10;
 
-    if (uKind > 0.5 && uKind < 1.5) {
-      // The player's warm inner heart sits inside cooler, brighter plasma.
-      vec2 heartPos = ps - vec2(0.08, -0.05);
-      float heart = exp(-dot(heartPos, heartPos) * 8.5);
-      float pulse = 0.88 + 0.12 * sin(t * 1.15 + phase);
-      color += vec3(1.0, 0.66, 0.34) * heart * (0.20 + 0.10 * f1) * pulse;
-      color *= 1.12 + 0.05 * sin(t * 0.72 + phase);
-    } else if (uKind > 1.5) {
-      // Ejected nutrient droplets: compact, bright and simpler.
-      color += uCore * nucleus * 0.30;
-      color *= 1.08;
-    }
+    vec2 warp = vec2(
+        sin(q.y * 1.9 + t * 0.16 + phase),
+        cos(q.x * 1.6 - t * 0.13 + phase * 0.7)
+      ) * 0.24;
+      float f1 = fbm3(q * 1.25 + warp + vec2(t * 0.034, -t * 0.023) + phase);
+      float f2 = fbm3(q * 2.35 - warp * 1.35 + vec2(-t * 0.040, t * 0.029) - phase * 0.6);
+      float plasma = clamp(f1 * 0.62 + f2 * 0.38, 0.0, 1.0);
+      float veins = pow(clamp(1.0 - abs(2.0 * f1 - 1.0), 0.0, 1.0), 5.0);
 
-    // Absorption feedback only brightens the organism's own light.
-    color += uCore * uEnergy * (0.10 + 0.24 * veins + 0.12 * nucleus);
-    color += uRim * limb * uEnergy * 0.35;
+      // Diffuse body, hot core, Fresnel-like membrane and inner shadow.
+      color = mix(uEdge, uMid, smoothstep(0.08, 0.92, wrap + (plasma - 0.5) * 0.46));
+      color = mix(color, uCore, pow(smoothstep(0.10, 1.0, wrap), 2.6) * (0.25 + 0.46 * f1));
+      color += uMid * plasma * 0.28 * (0.40 + 0.60 * wrap);
+      color += uRim * veins * 0.36 * (0.35 + wrap);
+      color += uRim * limb * 0.50;
+      color += uRim * limb * (0.5 + 0.5 * sin(atan(ps.y, ps.x) * 3.0 + t * 0.5 + phase + f1 * 4.0)) * 0.14;
+      color *= 0.82 + 0.30 * wrap;
+      color += uCore * nucleus * (0.20 + 0.22 * f1);
+      color += vec3(1.0, 0.96, 0.90) * specular * 0.80;
+      color += uRim * broad * 0.10;
+
+      if (uKind > 0.5 && uKind < 1.5) {
+        // The player's warm inner heart sits inside cooler, brighter plasma.
+        vec2 heartPos = ps - vec2(0.08, -0.05);
+        float heart = exp(-dot(heartPos, heartPos) * 8.5);
+        float pulse = 0.88 + 0.12 * sin(t * 1.15 + phase);
+        color += vec3(1.0, 0.66, 0.34) * heart * (0.20 + 0.10 * f1) * pulse;
+        color *= 1.12 + 0.05 * sin(t * 0.72 + phase);
+      } else if (uKind > 1.5) {
+        // Ejected nutrient droplets: compact, bright and simpler.
+        color += uCore * nucleus * 0.30;
+        color *= 1.08;
+      }
+
+      // Absorption feedback only brightens the organism's own light.
+      color += uCore * uEnergy * (0.10 + 0.24 * veins + 0.12 * nucleus);
+      color += uRim * limb * uEnergy * 0.35;
+
     color = color / (1.0 + color * 0.16);
 
     vec3 bodyColor = color;

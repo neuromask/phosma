@@ -688,6 +688,20 @@ svg {
   color: var(--warm);
 }
 
+.menu-button--continue {
+  border-color: rgba(126, 233, 237, 0.28);
+  background: linear-gradient(105deg, rgba(14, 40, 46, 0.72), rgba(9, 22, 35, 0.52) 60%, rgba(6, 13, 26, 0.5));
+}
+
+.menu-button--continue:hover {
+  border-color: rgba(147, 241, 240, 0.52);
+  box-shadow: 0 16px 42px rgba(0, 4, 14, 0.3), 0 0 36px rgba(91, 222, 225, 0.08);
+}
+
+.menu-button--continue:hover .menu-button__arrow {
+  color: var(--cyan);
+}
+
 .menu__footer {
   position: relative;
   z-index: 2;
@@ -1970,31 +1984,14 @@ svg {
   white-space: nowrap;
 }
 
-.telemetry__bar--rim .telemetry__bar-fill {
-  background: linear-gradient(90deg, rgba(127, 121, 255, 0.9), rgba(255, 183, 133, 0.95));
-  box-shadow: 0 0 12px rgba(203, 139, 255, 0.27);
+.telemetry__bar--sector .telemetry__bar-fill {
+  background: linear-gradient(90deg, rgba(74, 228, 196, 0.9), rgba(127, 221, 255, 0.95));
+  box-shadow: 0 0 12px rgba(89, 218, 224, 0.27);
 }
 
-.telemetry__block--rim .telemetry__label {
+.telemetry__block--sector .telemetry__label {
+  color: rgba(158, 236, 229, 0.82);
   transition: color 0.4s, text-shadow 0.4s;
-}
-
-.telemetry.is-near-rim {
-  border-color: rgba(216, 183, 255, 0.26);
-  border-left-color: rgba(255, 197, 139, 0.58);
-}
-
-.telemetry.is-near-rim .telemetry__block--rim .telemetry__label {
-  color: rgba(255, 212, 158, 0.86);
-  text-shadow: 0 0 14px rgba(255, 184, 120, 0.35);
-}
-
-.telemetry.is-near-rim .telemetry__block--rim .telemetry__bar--rim .telemetry__bar-fill {
-  box-shadow: 0 0 22px rgba(255, 169, 108, 0.52);
-}
-
-.telemetry.is-at-rim {
-  box-shadow: 0 18px 46px rgba(0, 4, 14, 0.3), 0 0 38px rgba(202, 132, 255, 0.11), inset 0 0 30px rgba(255, 170, 100, 0.04);
 }
 
 .telemetry__foot {

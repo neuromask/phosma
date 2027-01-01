@@ -1,4 +1,5 @@
 import { Container } from 'pixi.js';
+import { AggregateRenderer } from './AggregateRenderer.js';
 import { Background } from './Background.js';
 import { Camera2D } from './Camera2D.js';
 import { Effects } from './Effects.js';
@@ -21,12 +22,18 @@ export class Renderer {
 
     this.world = new Container({ label: 'World' });
     this.world.eventMode = 'none';
+    this.aggregateLayer = new Container({ label: 'Distant population haze' });
     this.sphereLayer = new Container({ label: 'Living spheres' });
     this.effectsLayer = new Container({ label: 'Light and dust' });
-    this.world.addChild(this.sphereLayer, this.effectsLayer);
+    this.world.addChild(
+      this.aggregateLayer,
+      this.sphereLayer,
+      this.effectsLayer,
+    );
     this.stage.addChild(this.world);
 
     this.camera = new Camera2D();
+    this.aggregateRenderer = new AggregateRenderer(this.aggregateLayer);
     this.sphereRenderer = new SphereRenderer(this.sphereLayer);
     this.effects = new Effects(this.effectsLayer);
 
@@ -49,6 +56,7 @@ export class Renderer {
     this.currentSimulation = simulation;
     this.sceneMode = mode;
     this.sphereRenderer.clear();
+    this.aggregateRenderer.clear();
     this.effects.clear();
     this.camera.setWorld(simulation.world);
     this.camera.mode = mode;
@@ -76,6 +84,19 @@ export class Renderer {
     );
   }
 
+  /**
+   * Floating-origin rebase in presentation space. The simulation has already
+   * shifted body coordinates; shifting the camera and free particles by the
+   * same amount keeps the frame visually identical. The background derives
+   * its scroll from origin + camera, so that sum is unchanged as well.
+   */
+  shiftOrigin(shiftX, shiftY) {
+    if (!Number.isFinite(shiftX) || !Number.isFinite(shiftY)) return;
+    this.camera.x -= shiftX;
+    this.camera.y -= shiftY;
+    this.effects.shiftOrigin(-shiftX, -shiftY);
+  }
+
   updateCamera(simulation, realDt) {
     if (this.sceneMode === 'orbit') {
       this.camera.orbit(simulation.world, simulation.time, realDt, false);
@@ -95,17 +116,34 @@ export class Renderer {
     this.world.scale.set(this.camera.zoom);
     this.world.pivot.set(this.camera.x, this.camera.y);
 
+    const backgroundCamera = simulation.world.infinite
+      ? {
+          x: this.camera.x + (simulation.originX ?? 0),
+          y: this.camera.y + (simulation.originY ?? 0),
+          width: this.width,
+          height: this.height,
+          zoom: this.camera.zoom,
+        }
+      : this.camera;
     this.background.update(
-      this.camera,
+      backgroundCamera,
       visualTime,
-      simulation.world,
-      this.sceneMode !== 'orbit',
+      simulation.world.infinite ? null : simulation.world,
+      this.sceneMode !== 'orbit' && !simulation.world.infinite,
     );
     this.sphereRenderer.sync(
       simulation.bodies,
       visualTime,
       this.camera.getVisibleRect(64),
+      this.camera.zoom,
     );
+    const aggregates = simulation.sectorManager
+      ? simulation.sectorManager.getVisualAggregates(
+          this.camera.getVisibleRect(160),
+          this.camera.zoom,
+        )
+      : [];
+    this.aggregateRenderer.sync(aggregates, visualTime, this.camera.zoom);
     this.effects.update(simulation, effectsDt, emitEffects);
   }
 }

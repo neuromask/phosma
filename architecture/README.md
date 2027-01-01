@@ -1,228 +1,302 @@
-# PHOSMA — Architecture & Technical Reference
+# PHOSMA — Infinite Living Universe · Architecture & Technical Reference
 
-This is the engineering companion to the player-facing landing page: physics, generation, architecture, balance and verification details for **Stage I** of PHOSMA. The playable landing page lives in [../README.md](../README.md); the game is available at [neuromask.github.io/phosma](https://neuromask.github.io/phosma/).
+This is the engineering companion to the player-facing [README](../README.md). PHOSMA is a calm, strictly two-dimensional cosmic cell game built on PixiJS 8 and WebGL 2. Its world is an effectively infinite, deterministically generated ecosystem rather than a bounded arena.
 
-**A slow drift through living light.** PHOSMA is a calm, strictly two-dimensional cosmic cell game. You are a luminous biological sphere in a large, densely populated world: eject a little of your own mass to move, absorb smaller organisms, and give larger ones a wide berth.
+The player starts as a small luminous organism, ejects part of its own mass to move, absorbs smaller organisms and avoids larger ones. Sectors stream in and out around the player, populations recover slowly through bounded primary production, and the camera continuously moves through ecological scales that range from microscopic life to giants and beyond.
 
-This repository contains the **Stage I: complete playable 2D MVP** from the technical specification. It is a brand-new project: no Three.js, no 3D physics and no reused rendering architecture.
-
-
-## Run it
+## Run and verify
 
 Requirements: Node.js `20.19+` or `22.12+`, npm, and a current browser with WebGL 2.
 
 ```bash
 npm install
 npm run dev
-```
-
-Vite prints the local development URL (default `http://127.0.0.1:5173`).
-
-```bash
 npm run build
 npm run preview
 ```
 
-The production site is written to `dist/` and uses relative asset paths, so it can be served from any static host or subdirectory. `npm run preview` serves that build locally (default `http://127.0.0.1:4173`).
+Verification entry points:
 
-## How to play
-
-- **Mouse / pen:** move the pointer to aim; press or hold to eject mass. The ejected spray flies toward the pointer and you recoil the other way. Release to stop repeating.
-- **Touch:** press and hold on the playfield. A quick tap releases one pulse.
-- **Change direction in the settings:** *Normal* sends mass toward the pointer; *Inverted* sends it away, so you are pushed toward the pointer instead.
-- **Q / E:** step simulation speed down or up through `0.1×`, `0.25×`, `0.5×`, `0.75×`, `1.0×`, `1.5×`, `2.0×`. The default is `0.5×` and changes ease smoothly in real time. Slow time is for precise manoeuvres, `1.0×` is ordinary flow and `1.5–2.0×` is accelerated time for long inertial waits.
-- **Space / P:** pause or resume. **R:** restart. **Escape:** pause / resume, or step back through menus.
-- On-screen `−` and `+` buttons make the speed control available on touch screens too.
-
-Absorb only spheres that are clearly smaller than you: a larger body needs at least an **8% radius advantage** to begin absorption, otherwise the two bodies softly bounce. During absorption the victim shrinks, the predator grows and both are held in contact until the transfer finishes. A sphere that is even slightly too large for you is dangerous if it touches you.
-
-## What is in Stage I
-
-- Three playable, hand-authored campaign chapters: **First Drift**, **Inertia**, **Predator and Prey**. Each is a **dense layered food web**: a plankton/small nursery around the start, medium hosts with small satellites, gardens around large organisms, huge-leviathan fields and giants that each carry their own miniature ecosystem. Worlds are about **24, 27 and 29 viewport widths** across at the 1440×900 reference view (the world dimensions themselves are unchanged from the previous pass).
-- **196, 263 and 294 bodies** respectively including the player — **195, 262 and 293 surrounding organisms**. On the first 1440×900 screen there are **34 / 28 / 34** surrounding bodies, of which **31 / 26 / 31 are already edible**; one larger neighbour is deliberately visible to avoid. Within a radius of 1000 units — roughly 2.1 screen areas — there are **49 / 48 / 51** organisms. Microspheres and small cells dominate the opening, forming dense shoals with real gaps between them, while every larger tier has its own host-centred cluster rather than being spread evenly.
-- **Zen mode:** a large seeded field that opens with 104 organisms and gradually settles around 114, with a hard cap of 124. Distant free organisms are cleaned up as you explore, nearby regions are repopulated one body at a time, and being absorbed respawns you into a safe pocket without resetting the ecosystem.
-- Custom two-dimensional physics with a fixed **1/120 s** step, accumulator, clamped frame delta, spatial-hash broad phase, soft collisions and momentum-conserving mass transfer.
-- Momentum-preserving mass ejection (see equations below), re-absorbable ejected droplets, and soft but persistent absorption bonds. **The player can hold several bonds at once while feeding**, draining every victim in contact instead of leaving the next one to bounce away.
-- True 2D camera with real-time smoothing, velocity look-ahead, **radius-driven nonlinear growth zoom**, screen-to-world conversion, mouse/pen/touch input and responsive desktop/mobile layouts.
-- PixiJS 8 WebGL renderer using a custom GLSL ES 3.00 sphere shader: procedural internal plasma, upper-left key light, soft internal shading, glossy highlights, Fresnel-like rim light, a slow membrane pulse, warm player nucleus and a breathing halo rendered in the same draw call. No flat placeholder circles.
-- Procedural cosmos with real depth layers: **six star fields** at different scales (28 to 132 cells across the view), **three nebula layers** (far wide clouds, the main domain-warped indigo/teal/amber/violet body and near luminous veils/filaments) and **three sparse galaxy planes**. Every layer carries a different share of camera travel — from 2.2% for the farthest stars to 30% for the nearest, 3% to 17.5% for the nebulae and 4% to 15.5% for the galaxies — plus its own slow drift, so ordinary movement produces visible parallax while the field still breathes calmly when standing still. Galaxies are procedural tilted spirals with a soft warm or cool bulge, wound arms, a dust lane, clump noise and far/mid/near depth placement; they are deliberately kept low-contrast so they enrich the sky without competing with gameplay. The old large blurred dust/bokeh discs are removed. When you approach a campaign or Zen world edge, it becomes a living galactic rim: slow luminous cloud tides, a soft blue-violet seam, warm seams woven through darker folds and embedded star dust. The rim is mapped in 2D world coordinates with the correct Y direction, so it appears on the edge actually approached — including the bottom edge. There is no flat arena line or box; gameplay containment remains the gentle inward bias described below.
-- Pooled additive effects: directional ejection jets, transient pulse rings (never a permanent outline), a subtle player wake, absorption energy streams, completion blooms, victory/defeat/respawn bursts, plus small sharp-drifting starlight motes. Large blurred bokeh discs are intentionally not emitted; the background stays clean so the living spheres remain the visual focus.
-- Main menu over a living ambient field, level selection, HUD, pause, victory, defeat, retry, settings and a live EN/RU switch.
-- **Live telemetry panel**, docked in the top-right corner: a **live sector map**, world X/Y coordinates, velocity with a live bar and VX/VY vector, radius, ecosystem count, absorbed count, active droplets, rim distance with a proximity bar, drift time and flow scale. The **mass readout and all gameplay controls** (time-flow −/+, pause) live inside this panel; the old top-right cluster was removed. The sector map is drawn into a small HUD canvas and shows world bounds, the current camera viewport, organisms colour-coded by role (amber/jade/lapis food dots, muted neutral bodies, glowing rose threats, pale droplets), and the player as a pulsing cyan marker with a heading line. It has a small You / Threat legend, a faint star-grid chart, corner brackets and a slow scanner wave. Because it is a true 2D schematic, the player's position always corresponds to the current world position. The rim gauge spans the whole inward approach — 0 at the centre of the shorter world axis and 1 at the boundary — so it already shows partial scale and keeps filling long before the glowing edge enters the viewport. It uses a dedicated cockpit-instrument layout (Bahnschrift labels, monospace tabular readouts, glow bars, a slow scanning line, pulsing LIVE dot and animated signal bars). Near a world edge the panel shifts its rim row and border to a warm violet glow. The header toggle retracts the body **upward** to its header bar: the chevron points up while expanded (the action is collapse upward) and points down once collapsed (the action is expand downward). Pause stays reachable in the compact header bar, immediately to the right of a sound mute toggle that mirrors the saved mute setting. The speed pill has a visible Flow title and a matching descriptive tooltip. The telemetry body never uses a scroll container: all readouts fit at supported viewports and the drawer clips content while it collapses. On mobile the panel starts collapsed just below the objective panel so it never covers it, and expands on tap. All labels and units are localized. Clicking back into the playfield returns keyboard focus to the game.
-- Full English and Russian interface. English is always the fresh-install default; the browser language is never used to select it. The choice and all preferences persist in `localStorage` immediately.
-- Procedural Web Audio soundscape: a slow warm pad progression with generated convolution room, sparse star chimes, glass-like absorption tones, growth swells, respawn, victory and defeat motifs. The ejection sound is now a tuned, airy droplet: a soft D-major-pentatonic pluck that shares its notes with the ambient harmony, an octave-below body, a low-passed breath and a barely-there low sine. Repeated pulses therefore sound like a quiet melodic phrase rather than a mechanical noise burst. No audio files and no audio context before a user gesture.
-- A purposefully sci-fi interface typography stack: Bahnschrift / DIN Alternate / Futura / Avenir Next / Century Gothic with system sans fallbacks. The old serif Palatino direction is gone; headings are now geometric, lightly weighted and widely tracked to match the cosmic setting. No external web fonts are loaded.
-- Settings for master/music/effects volume, mute, ejection direction and language. Preferences and campaign progress are stored locally.
-
-### Stage I scope
-
-The four special mechanics and levels 4–6 from the full specification belong to **Stage 2** and are intentionally not present: gravitational singularities, resonance spheres, energy currents and antimatter. Levels 4–6, colour-theme selection and graphics-quality presets belong to later stages as described in the brief and are not faked here. Zen mode uses the Stage I ordinary/danger-size ecology only.
-
-## World and physics configuration
-
-All tuning lives in [`src/config/gameConfig.js`](../src/config/gameConfig.js); campaign layouts live in [`src/config/levels.js`](../src/config/levels.js).
-
-| Chapter | World (world units) | Viewport widths wide | Initial visible view at 1440×900 | Surrounding bodies | Start → target mass |
-|---|---|---:|---:|---:|---:|
-| First Drift | 33 000 × 17 500 | 24.1 | 1371 × 857 | 195 | 20 → 260 (13×) |
-| Inertia | 36 500 × 19 500 | 26.6 | 1371 × 857 | 262 | 22 → 900 (41×) |
-| Predator and Prey | 40 000 × 21 000 | 29.2 | 1371 × 857 | 293 | 25 → 3 000 (120×) |
-
-Those worlds span roughly 24–29 visible widths (and 24–26 visible heights) at the reference viewport. On other aspect ratios the view is fitted by `clamp(min(width / 1180, height / 760), 0.42, 1.05)`; the camera zooms out gradually as the player grows and never pushes movement through a zoom transform.
-
-### Dense six-tier ecosystem and camera
-
-The six ecological mass classes are defined once in [`gameConfig.massTiers`](../src/config/gameConfig.js) as multiples of the chapter's initial player mass. Radius always follows `r = sqrt(mass / (π × density))`, so every tier difference is a real physics/collision size difference — bodies have no decorative scale multiplier.
-
-| Tier | Mass ÷ initial mass | First Drift (M₀ = 20) | Predator and Prey (M₀ = 25) | Radius ÷ initial player radius |
-|---|---:|---:|---:|---:|
-| Microsphere | 0.1–0.3× | 2–6 | 2.5–7.5 | 0.32–0.55× |
-| Small | 0.3–0.7× | 6–14 | 7.5–17.5 | 0.55–0.84× |
-| Medium | 0.8–1.5× | 16–30 | 20–37.5 | 0.89–1.22× |
-| Large | 3–8× | 60–160 | 75–200 | 1.73–2.83× |
-| Huge | 15–40× | 300–800 | 375–1 000 | 3.87–6.32× |
-| Giant | 80–200× | 1 600–4 000 | 2 000–5 000 | 8.94–14.14× |
-
-Campaign zones are anchored relative to the player's start. The opening field is no longer a sparsely protected cradle: a dense plankton veil, western/eastern shoals and a southern pasture provide mostly edible microspheres and small cells, while a brown dwarf medium organism and other medium life give the player something larger to avoid immediately. The initial safety clearance is only 220 / 250 / 280 u, so larger neighbours are visible nearby but cannot start on top of the player. Further out, each medium garden centres medium hosts with small/micro shoals and a large guest; huge leviathan fields carry large/medium/small shoals; every giant territory is a complete local food web with 1 giant, 2 huge, 4 large, 6 medium, 8 small and 8 micro organisms. Giants are spread through three or four different interior regions per chapter (about 4.4–9k units from the start, not clustered at world edges).
-
-Growth opens species step by step. In Predator and Prey at 0.9 × target mass (2700) one giant is already edible; at start none are. At 0.9 × target in Inertia (810) eleven huge organisms are edible; at start none are. In First Drift a mass of 80 already makes three large organisms edible, while the target (260) requires feeding on the large tier.
-
-Zoom is tied to **physical radius**, not directly to mass:
-
-```text
-zoomTarget = baseZoom × (initialPlayerRadius / currentPlayerRadius) ^ 0.8
-           = baseZoom × (initialMass / currentMass) ^ 0.4
+```bash
+npm test
+npm run test:browser
 ```
 
-The exponent is `camera.growthExponent = 0.8`; the floor is `minGrowthZoom = 0.05`, leaving room for giant-scale growth. At 2× player radius the view is ~1.74× wider, at 4× radius ~3.03× wider and at 10× radius ~6.31× wider. Zoom eases with `zoomRate = 1.55/s` using real frame delta only (`1 - exp(-dt × rate)`), so camera progression is smooth and completely independent of simulation `timeScale`. Ordinary rendering, collision and absorption all read the same radius and mass; camera projection never changes physics.
+`npm test` runs 38 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`.
 
-Key constants:
-
-- ordinary density `0.0048` mass/u², so `r = sqrt(mass / (PI × density))` — area-based 2D mass, never 3D volume;
-- fixed step `1/120 s`, frame delta clamped to `0.05 s`, at most 12 steps per frame, backlog dropped rather than spiralling;
-- default time scale `0.5×`, smoothed at `4.5/s`; available range `0.1×…2.0×` (slow, normal and accelerated);
-- **inertia:** player drag `0.006/s` (velocity half-life ~116 s), ordinary drift drag `0.007/s` (~99 s), ejected-droplet drag `1.1/s` (only exhaust brakes quickly). In open space a coasting organism keeps moving for well over a minute without thrust;
-- **constant physical speed ceiling:** `limit = 98 world units/s` for the player, `56` for ordinary bodies and `1300` for droplets. It does not scale with mass; growth changes the ejectable mass reserve, never the ceiling or the current velocity. Squared-radius geometry already gives larger organisms their physical presence; they pay mass for every change of velocity exactly like a small cell;
-- in campaign and Zen, passive organisms spawn at `initialDriftScale = 0.35` of their authored drift ranges, preserving the tier profile but making the opening calm: micro ≈`5.6–8.75 u/s`, small ≈`6.3–10.5`, medium ≈`4.2–7.7`, large ≈`2.8–4.9`, huge ≈`1.75–3.15`, giant ≈`0.7–1.23`. In every chapter the player starts at exactly `vx = vy = 0`; level layout, populations and masses are unchanged; the ambient menu uses its own authored drift;
-- soft world containment: inward acceleration begins `300 u` from an edge, is capped at `72 u/s²`, and bodies are hard-clamped `36 u` outside;
-- absorption radius advantage `8%`; transfer rate `2.5/s` of the victim's current mass plus `0.06/s`, finishing at `0.025 u` remaining. At `0.5×` a small meal typically takes a couple of real seconds and a very large one several;
-- soft collisions use restitution `0.22` and positional correction `0.82`.
-- visual budget: up to 420 pooled glow particles and 26 transient ring sprites; ambient motes emit at 9 per simulated second, flow particles at 34 per simulated second per absorption bond; the camera looks ahead by up to `0.32 s` of velocity, clamped to `110 u`, purely for composition.
-
-### Ejection model
-
-For player mass `M`, ejected mass `q`, old velocity `v`, relative ejection speed `u`, ejection direction `d`:
-
-```text
-v_player'   = v - (q / M) · u · d
-v_particle' = v + ((M - q) / M) · u · d
-```
-
-The pulse mass now follows the mass-dependent relation in [`Movement.js`](../src/physics/Movement.js):
-
-```text
-q(M) = min( q0 × (M / M₀)^1.15 , 0.02 × M )      q0 = 0.0075 × M₀
-```
-
-At the starting mass `q = 0.15` and `u = 300 u/s`, giving `2.25 u/s` of recoil per pulse. At 4× start mass `q` rises to ~0.74 (`2.77 u/s`); at 100× it rises to ~29.9 (`4.49 u/s`), and the ejected share stays below the 2% cap throughout the giant range. Growth therefore adds a stronger absolute pulse and a larger mass reserve, but every change of velocity is still paid for with mass: reaching a given speed costs the same share `Δv / u` of the colony regardless of size. The cooldown is `0.36 s` of **simulation** time (proportional to flow): a three-second hold at `1.0×` makes nine pulses and removes roughly `6.5%` of initial mass; at `0.5×` the same real hold is only `1.5 s` of simulation and removes ~`3.7%`. A pulse is refused below mass `4.5`. Ejected droplets remain independent physical bodies with area-derived radii and drag; the hard budget of 72 live droplets only recycles the oldest free one after extremely long continuous ejection. Both ejection velocity equations above use the same `q` and `u`, so momentum is conserved exactly at every mass; mass gain never adds velocity.
-
-### Movement economy measurements
-
-Measured in an empty, non-absorbing world at the reference `1440×900` viewport (view width `1 371.4 u`; three viewports `4 114.3 u`) with the real simulation stack and cooldown, at normal flow `1.0×`. Reproduce with `npm run probe:movement`.
-
-| Measurement | Before (`u = 900`) | After (`u = 300`) |
-|---|---:|---:|
-| Recoil from one pulse | `6.75 u/s` | `2.25 u/s` |
-| Mass of one pulse | `0.15` (0.75%) | `0.15` (0.75%) |
-| Coast distance 15 s after one pulse | `96.8 u` | `32.3 u` |
-| Speed after 5 pulses / coast 15 s | `33.5 u/s` / `480.9 u` | `11.2 u/s` / `160.3 u` |
-| Continuous hold 3 s: mass lost / distance | `6.52%` / `92.3 u` | `6.52%` / `30.8 u` |
-| Continuous hold 10 s: mass lost / distance | `18.75%` / `732.3 u` | `18.75%` / `308.7 u` |
-| Economical pulse + coast across 3 viewports within 120 s | `8` pulses, `5.82%` mass, `103.7 s` | `23` pulses, `15.72%` mass, `114.0 s` |
-| Boost to the `98 u/s` ceiling, then coast across 3 viewports | `10.6%` mass, `50.1 s` | `29.17%` mass, `54.1 s` |
-| Hold continuously until 3 viewports | `66.7%` mass | `74.68%` mass |
-
-The economical route is the pulse + coast row: a deliberate short boost followed by a long inertial coast. It now needs **15.7%** of starting mass for three viewports, inside the 15–25% playtest target, while a full-speed boost and coast costs 29.2%. Holding the button continuously is intentionally wasteful because it keeps ejecting mass against drag. The same mass cost holds at both `0.5×` and `1.0×`: cooldown, physics and inertia all run on the simulation clock, so time manipulation changes pace, not movement economics.
-
-### Absorption model
-
-Overlap plus an 8% radius advantage starts a persistent bond. The player may hold several victim bonds at once (`absorbingVictimIds`); each victim still has exactly one `absorbedById`, so mass is never transferred twice. Ordinary predators keep the original single-bond feeding rhythm. Each fixed step drains every active victim with the same equation:
-
-```text
-predator.v' = (predator.m · predator.v + dm · victim.v) / (predator.m + dm)
-```
-
-`dm` is subtracted from the victim and added to the predator exactly; the victim's radius is recomputed from its new area mass. Predator and victim are tether-corrected towards a common contact distance, so a shrinking victim cannot simply drift free. At depletion the victim is removed and the predator's velocity is precisely the perfectly inelastic merge velocity of the two initial momenta. Bond links release cleanly if a body is removed.
-
-Simultaneous player feeding works in two ways. A feeding player can start another direct bond with any free smaller organism that overlaps it. Also, when a free smaller organism touches one of the player's already bonded victims, contact with that victim's surface joins the same meal (the player must still have the 8% radius advantage over the newcomer). This "feeding-front capture" is why adjacent prey no longer rebounds off the first victim. Victims of the same predator skip collision against each other, and the feeding body is protected from becoming someone else's victim until its current meal finishes. Each bond gets its own visual absorption stream.
-
-## Architecture
+## Architecture at a glance
 
 ```text
 src/
-  main.js                  boot, WebGL 2 check, resize, ticker, fatal-context screen
-  config/gameConfig.js     all physics, ejection, camera, Zen and rendering tuning
-  config/levels.js         hand-authored zones for three chapters + ambient scene
+  main.js                    boot, WebGL 2 check, resize, ticker, debug hooks
+  config/gameConfig.js       physics, world streaming, generation, ecology, LOD, camera, rendering
+  config/levels.js           chapter metadata (seeds, start masses, milestones, UI copy)
   core/
-    Game.js                phases, frame orchestration, input meaning, view models
-    GameState.js           validated settings + progress persistence
-    Simulation.js          bodies, ejection, objectives, bonds, Zen ecology/respawn
-    WorldFactory.js        seeded placement inside authored cluster geometry
-    random.js              deterministic PRNG helpers
+    Game.js                  frame orchestration, save slots, continue, victory milestones
+    GameState.js             settings and campaign progress in localStorage
+    Simulation.js            bodies, bonds, objectives, ejection, floating origin, AI entry
+    WorldFactory.js          fresh infinite runs, ambient menu field, resumed runs
+    WorldPersistence.js      IndexedDB/localStorage world store + memory test store
+    Ecology.js               lightweight hunter AI using mass-costing ejection
+    random.js                deterministic PRNG helpers
+  world/
+    sectorMath.js            integer sector coordinates and seeds
+    SectorGenerator.js       deterministic blueprints and body expansion
+    SectorManager.js         streaming, activation, LOD, regeneration, saving, culling
   physics/
-    Body.js                id, kind and state record; 2D area mass/radius
-    Physics.js             fixed-step integration, bonds, collisions, hash stepping
-    Forces.js              drag, speed caps, soft distant boundaries
-    SpatialHash.js         uniform-grid broad phase, each pair visited once
+    Body.js                  area mass/radius, source identity, LOD markers
+    Physics.js               fixed-step integration, bonds, collisions, absorption
+    Forces.js                drag and speed limits; finite-only soft bounds
+    SpatialHash.js           grid for normal bodies + explicit large-body list
+    Movement.js              ejection mass and physical speed ceilings
   rendering/
-    Renderer.js            render stack composition and world-container camera
-    Camera2D.js            follow, growth zoom, orbit, coordinate conversion
-    Background.js          fullscreen procedural cosmos
-    SphereRenderer.js      pooled meshes, one shared GL program, culling
-    shaders.js             GLSL ES 3.00 background and volumetric sphere shaders
-    Effects.js             pooled additive particles and absorption energy streams
-    colors.js              palette conversion helpers
-  input/Controls.js        unified pointer/touch + keyboard intents
-  audio/AudioEngine.js     procedural Web Audio music and sound effects
-  localization/            en.js, ru.js and the tiny lookup/interpolation service
-  ui/UIController.js       dynamically rendered, fully localized HTML interface
-  styles/style.css         responsive cosmic glass interface
+    Renderer.js              world container, camera, aggregate + sphere + effects layers
+    Camera2D.js              continuous radius-driven zoom, follow, rebase-safe projection
+    SphereRenderer.js        pooled full-shader sphere meshes for every visible planet
+    AggregateRenderer.js     visual-only far/sub-pixel population haze
+    Background.js/shaders.js procedural cosmos and volumetric sphere shader
+    Effects.js               pooled particles, absorption streams, trails
+  input / audio / localization / ui    preserved unified systems
 ```
 
 Important boundaries:
 
-- **Physics has no PixiJS or DOM import.** It works in Node exactly as in the browser and is covered by deterministic tests.
-- **Rendering never writes gameplay.** The renderer reads Body positions, radii and bond ids, and draws pools of meshes/sprites. It has no effect on simulation state.
-- **Simulation emits plain events** (`ejected`, `absorbStart`, `absorbComplete`, `victory`, `playerDefeated`, `respawn`); `Game` translates them into UI, audio, effects and state changes.
-- **One level description drives one simulation.** Zone data sets anchors, tier composition, factor bands, palettes and drift; the seed only jitters positions, masses inside each authored band, and headings. `WorldFactory.populateZones` converts tier factors into real simulation masses using the chapter's initial player mass.
-- **One compiled sphere program.** Each pooled mesh has its own small UniformGroup, but all share one quad geometry and one `GlProgram`; there is no per-sphere filter or post-processing chain.
-- **Renderer culling and pooling:** only bodies intersecting the camera rectangle own a visible mesh; particles and meshes are reused; render resolution is capped by DPR and a pixel budget.
+- **Physics has no PixiJS or DOM dependency.** `Simulation`, `Physics`, `SectorManager`, `SectorGenerator` and persistence data can run under Node.
+- **Rendering only reads gameplay.** Sphere meshes, aggregate sprites and effects never write mass, positions, collisions or sector records.
+- **Sector blueprints are deterministic pure data.** They can be regenerated, previewed and used for visual aggregation without creating live bodies.
+- **A body's LOD is explicit.** `body.lod === 'active' | 'nearby' | 'distant'`. Only active bodies enter the fixed-step collision/AI paths. Render LOD is separate and never changes mass or collision radius.
 
-## Verification
+## Infinite coordinates and floating origin
 
-```bash
-npm test
-npm run build
-npm run test:browser
-npm run test:balance
-npm run probe:movement
+The universe is divided into logical sectors of **2048 world units**. Coordinates are integer pairs `(sx, sy)`; a global position is `(sx * 2048 + relX, sy * 2048 + relY)`. There is no world width, height, wall, circular arena or visible rim.
+
+The canonical long-lived state uses:
+
+- integer sector coordinates;
+- a global floating origin (`originX`, `originY`);
+- body-local physics coordinates relative to that origin.
+
+The player starts at the centre of sector `(0, 0)`. The initial origin is `(1024, 1024)`, so the player's local position starts at `(0, 0)` and its global position is `(1024, 1024)`. Global position is always `local + origin`.
+
+When the player moves more than `world.rebaseThreshold` (4096 units) from the current origin, `Simulation.rebaseIfNeeded()` subtracts the player's local position from every body and adds it to the origin. Velocities, masses, absorption bonds and relative geometry are untouched. A `rebase` event tells the renderer to shift the camera and free effects by the same amount. Because the procedural background derives its sky position from `origin + camera`, that sum is unchanged and the star field does not jump.
+
+This keeps pairwise collision and AI arithmetic in a small local range even after travelling indefinitely. The background's decorative float precision is the only part that eventually degrades at astronomically large distances; gameplay coordinates do not.
+
+## Deterministic sectors
+
+Every sector seed is:
+
+```text
+sectorSeed = hash32("phosma|" + runSeed + "|" + sx + "|" + sy)
 ```
 
-- `npm test` runs **32** fast in-process deterministic checks: area-derived mass, ejection equations and exact momentum transfer, a three-second normal-flow hold, release behaviour, minimum mass refusal, constant physical speed ceilings, ejected droplets feeding ordinary organisms, soft collisions, gradual absorption with momentum conservation, tether persistence, re-absorption of ejected mass, simultaneous direct multi-victim feeding, feeding-front capture through a bonded victim, inertia half-lives, spatial hash versus brute force, dense initial-screen and near-field population targets, at-rest player starts with calm scaled drift, all six mass tiers in every chapter, giant physical-radius checks, **early/late prey-tier unlock checks**, 20–30 viewport-wide worlds, radius-driven camera zoom targets (2×/4×/10× radius), slow/normal/accelerated flow presets and simulation-clock cooldown, Zen refill/cleanup/respawn, ambient scene, dictionary parity, preference persistence and progress unlocking.
-- `npm run test:balance` runs a deterministic pilot through the player input path. After the movement-economy pass it completes **First Drift in 239.7 simulated seconds** (mass 261.2, 13 meals) at accelerated flow; its cautious steering is not yet calibrated for the new mass-priced approach in **Inertia** or **Predator and Prey** at the old 600/1200 s budgets. The pilot is a development balance aid, not part of the game; the movement probe above is the authoritative travel-economy measurement.
-- `npm run test:browser` first needs a built `dist/`; it starts Vite's preview API on a free local port, launches locally installed Chrome/Edge via Playwright Core (or `CHROME_PATH`) and drives the production build. It checks fresh English default even under a `ru-RU` browser locale, menu → chapter selection, locked/unlocked cards, real telemetry coordinates/speed/mass, the pre-filled rim gauge, the top-right docking, a non-empty sector-map canvas (lit pixels proving the player marker, bodies and chart are actually drawn), mass and speed/pause controls living inside the panel, and the body retracting upward into its header. It also checks the sound-mute toggle (icon, label, `aria-pressed`, saved setting round-trip), the Flow title/tooltip, and that the expanded body fits its content with no scroll container. It checks the arrow logic explicitly: the computed chevron rotation points up while expanded and down once collapsed, matching the collapse-up / expand-down action and `aria-expanded`. It also asserts the collapsed drawer itself has **zero height**, so no empty bottom padding remains under the compact header. It then checks real click-to-eject and recoil, release-to-stop, pause freezing time, Q/E and on-screen speed steps, settings changes, live Russian translation, reload persistence, victory/next chapter, defeat/retry, Zen respawn and progress persistence. It also flies to the right and bottom world edges, measures screenshot luminance to ensure the galactic rim actually appears at the approached bottom edge (not mirrored to the top), then repeats mobile menu → touch tap ejection → pause at 390×844 with the telemetry starting collapsed below the objective panel. It captures review screenshots in `artifacts/` and fails on any console/page error.
-- Browser smoke was run with headless Chrome and software WebGL (SwiftShader). The UI and game logic also need a quick manual pass on a hardware GPU for final feel/tuning; the project does not claim a physical-device performance benchmark.
+Sector seeds depend only on the run seed and integer coordinates. Returning to a sector without persisted changes therefore reproduces the original environment.
 
-The production build used for delivery was produced by `npm run build` into [`dist/`](../dist/) with Vite 8.4.6 and PixiJS 8.24.0 (WebGL preference, no WebGPU dependency). `package-lock.json` is committed for reproducible `npm install`/`npm ci`.
+Generation has two deterministic stages:
 
-## Analytics
+1. **Blueprint** (`createSectorBlueprint`) — clusters, anchor tiers, approximate mass, safe circle for the starting sector.
+2. **Expansion** (`generateSectorBodies`) — exact mass, radius, position, heading, colour, role and source id for each member.
 
-Production pages load **Google Tag Manager** container `GTM-TBKFJ3CC` (GTM account **Phosma**) via the snippet in [`index.html`](../index.html). The container's published version *Initial GA4 tracking for Phosma* runs the `phosma` **Google Analytics** tag on Initialization – All Pages. It is linked to the **Phosma Web** stream under the **Nuforms Design** Google Analytics account (`33566917`): measurement ID `G-SHWGD4HTNQ`, stream ID `16668947949`. The GTM snippet provides `window.dataLayer` and `gtag()`; no second direct `gtag.js` loader is added, so page views are not counted twice. Enhanced measurement is enabled on the stream.
+The two stages use separate RNG streams. A blueprint's RNG does not depend on how many bodies are instantiated, so the same sector can be used for distant visual aggregation and later for full physics without changing its composition.
 
-## Known limitations (Stage I)
+### Sector composition
 
-- Only the first three campaign chapters exist; the wider campaign and four special mechanics are Stage 2 as stated in the brief. Theme and quality selectors are Stage 3 and not present, so the Deep Ether palette and one fixed high-quality render path are used.
-- The ecosystem is calm but not passive: the difficulty model is entirely size/radius and mass conservation. If the player is absorbed in a campaign chapter, that attempt ends; Zen is the mode with automatic safe respawn.
-- Travel economics and initial drift are verified by the deterministic movement probe and unit tests on headless SwiftShader/Node. The cautious stage autopilot is still calibrated to the previous, much stronger recoil: it finishes First Drift but not the later chapters at the old budgets after this pass. Feel tuning (ejection speed, drift scale, cadence, target masses) is centralized in the config so it can be adjusted without touching physics code.
-- The browser smoke uses installed Chrome/Edge through Playwright Core; set `CHROME_PATH` if the browser is in a non-standard location. It is a developer check and is not bundled into `dist/`.
-- Audio is intentionally optional: if Web Audio is unavailable or blocked, the game continues silently. No external fonts, images or audio files are required; everything visible or audible is generated locally.
+Base sectors contain:
+
+- 4–5 plankton clusters (micro/tiny),
+- 2–4 shoal clusters (small + micro/tiny),
+- 1–3 medium/small gardens,
+- 1–2 large territories, each with smaller satellites,
+- a huge territory with 65% probability,
+- one apex-habitat roll: giant (50%), colossal (12%) or heavier-than-colossal apex (1.5%).
+
+Giant habitats carry 30–50 satellites, colossal habitats 60–90 and apex habitats 100–160. All satellites are generated from the same lower tiers and use the same physical mass/radius formulas as every other organism. Because giant orbits may cross sector boundaries, the visual result is a continuous ecosystem rather than a grid-aligned set of cells.
+
+The starting sector `(0, 0)` is a special ecological case: it has a deterministic nursery ring around the player clearing, a guaranteed garden with a pinned larger member, a separate guaranteed large sentinel, one huge organism, and no giant/colossal/apex anchor. Bodies from neighbouring sectors whose discs intersect the reference opening view are excluded so the first screen does not depend on how lucky a neighbour's anchor roll was. This gives the new player a safe but immediately populated opening while still being the same tier system used everywhere else.
+
+Generated bodies are rejected if they would overlap an earlier body in the same sector or the starting clearing. Cross-sector anchor orbits are allowed to overlap slightly at distant boundaries; the soft collision solver resolves any residual contact without teleporting or mass loss.
+
+## Sector lifecycle and streaming
+
+`SectorManager` classifies sectors relative to the player's sector:
+
+- **Active** — full physics, absorption, AI, collisions, normal rendering. It is a 3×3 sector bubble for ordinary player sizes and only grows (capped at 5×5) when the player's physical radius starts spanning logical sectors. Camera width and zoom never expand the physics bubble.
+- **Nearby** — a render ring that follows the camera view, from a minimum 5×5 up to a capped 17×17 sectors. Bodies are retained and rendered, but only drift at reduced frequency; they are promoted to active instantly when the player approaches. This ring is also the pre-generation buffer.
+- **Distant** — the sector's live bodies are detached into compact persistent overrides/removals. It contributes only deterministic aggregates when visible.
+- **Unvisited** — no entities are allocated. A blueprint is produced only when the sector is needed for pre-generation or visual aggregation.
+
+Every frame the manager computes the desired active/near rings, promotes loaded sectors, populates queued nearby sectors incrementally, and unloads sectors outside the nearby ring. Candidates are prioritised by distance minus a look-ahead term along the player's velocity, so upcoming sectors are generated before they become physically relevant. The loader processes up to 12 queued nearby sectors per update when the view is large, so a zoom-out fills without a long square-bounded gap.
+
+Active sectors load synchronously because they are at most 25 (normally 9) and must not pop; nearby sectors fill incrementally. Because the near ring is populated before it becomes active, normal exploration does not create a visible pause.
+
+`SectorManager` keeps a bounded resident-record window. Unmodified distant records are discarded. Modified records are serialised and passed to the asynchronous persistence layer before eviction; a small recently-evicted cache supports an immediate return, while older sector overlays can be rehydrated by `loadSector`.
+
+## Continuous mass hierarchy
+
+`GAME_CONFIG.massTiers` expresses tiers as multiples of the run's starting player mass:
+
+| Tier | Relative mass |
+|---|---:|
+| micro | 0.01–0.1× |
+| tiny | 0.1–0.3× |
+| small | 0.3–0.7× |
+| medium | 0.8–1.5× |
+| large | 3–8× |
+| huge | 15–40× |
+| giant | 80–200× |
+| colossal | 500–2000× |
+| apex | heavy Pareto tail above colossal |
+
+There is no final maximum mass class. Apex mass is sampled as `minimum × U^(-1/2.4)`, where `minimum` is `2000 × referenceMass`. The heavy tail is unbounded; the generator only guards against non-finite values. The player likewise has no maximum mass. Campaign goals are milestones: **Continue drifting** raises the next target (at least 4× the previous or 2× current mass) and keeps the same universe.
+
+For every body, including giants:
+
+```text
+radius = sqrt(mass / (π × density))
+```
+
+The same radius is used for rendering, collision detection, momentum exchange and absorption. No rendering-only scale multiplier exists.
+
+The player's reference mass is its starting mass, so ejection pulse mass scales with growth. Ordinary organisms use their current mass as the reference for AI pulses, keeping the same mass-costing ejection equations.
+
+## Opening density and scale behaviour
+
+Measured from the campaign starts in the current configuration:
+
+- **visible** (within the reference 1440×900 view): 23–30 organisms, most of them edible;
+- **near field** within 1000 units: 38–58 organisms across the campaign seeds;
+- **loaded active bubble** at start: roughly 800–900 bodies across nine sectors, plus a small pre-generated nearby ring;
+- **tier coverage** in the opening nine sectors: micro through giant, including physically sized giants; colossal and heavier habitats are found as the stream expands (rarer per sector, and not guaranteed in the first nine).
+
+The origin-sector nursery, nearby pre-generation ring and apex habitats keep density alive as the camera zooms out. When individual bodies become sub-pixel, `AggregateRenderer` draws a deterministic luminous haze for their clusters. If the visible area covers more than 720 logical sectors, a hierarchical macro-grid substitutes deterministic visual blobs so the renderer never scans millions of sectors.
+
+The aggregate layer is purely visual. It has no collision radius, no mass, no influence on AI and no entry in persistence.
+
+## Population ecology, AI and regeneration
+
+### Lightweight AI
+
+Only a minority of each tier are hunters. `Ecology` iterates active bodies at a low-frequency tick (0.22 s) and asks only hunters to act. Each hunter:
+
+- looks for the nearest smaller free organism (prey);
+- looks for the nearest larger organism inside a danger radius;
+- prioritises fleeing when threatened, otherwise pursues prey;
+- makes a real mass-costing ejection pulse if it is not already moving fast enough in the desired direction.
+
+Ordinary organisms use the same `Simulation._ejectAlong` path as the player, so they pay mass, conserve momentum with the resulting droplet and remain subject to the same absorption, collision and speed rules. Most organisms never pulse at all. Nearby sectors get only drift integration; distant sectors get no individual AI.
+
+Background predation is intentionally quiet in presentation: NPC feeding is fully simulated in the mass economy, but absorption rings, bursts, streams, energy flashes and drain sounds are generated only for the player's own bonds. Player feedback is further restricted to meals where the victim's radius is at least 20% of the player's radius (`physics.absorption.feedbackSizeRatio`). Tiny prey is still absorbed physically and counted, but it emits no sound, halo ring, burst, stream or energy flash. NPC exhaust droplets remain solid physical bodies, but their wake trails are not emitted. In a dense sector this removes the largest source of visual particles and overlapping Web Audio voices without changing the ecosystem.
+
+### Bounded regeneration
+
+Each populated sector stores its generated baseline mass/count, current biomass and a `production` budget. When a sector is depleted:
+
+```text
+production += dtSim × baselineMass × rate × (0.35 + 0.65 × deficit)
+production = min(production, baselineMass × 0.08)
+```
+
+`rate` is `0.00028` for active sectors and 35% of that for nearby sectors. Production is consumed to spawn microscopic/tiny bodies, with a per-sector spawn counter that makes the sequence deterministic and persistent. Count is capped at `baselineCount × 1.35`, and no production accumulates when the sector is healthy. Consumed giants are not instantly replaced with equivalent mass; their biomass is recovered only slowly as smaller life, preserving a real distinction between depleted and healthy regions.
+
+The production budget and spawn counter are stored with the sector, so closing and reopening the game cannot turn regeneration into unlimited free mass.
+
+## Physics and numerical stability
+
+The existing 2D model is preserved:
+
+- fixed step `1/120 s`, accumulator, clamped frame delta, at most 12 steps per frame;
+- soft collisions with restitution `0.22` and positional correction `0.82`;
+- gradual absorption with exact mass transfer and momentum-weighted velocity;
+- momentum-conserving ejection (mass and recoil use the same `q`, `u` and `M`);
+- constant physical speed ceilings independent of mass.
+
+`Physics` only steps bodies whose `lod === 'active'`. `SectorManager` handles nearby drift and never passes a body into the collision hash while it is distant.
+
+The spatial hash splits bodies at `4 × cellSize` (256-unit cells → 1024-unit threshold). Smaller bodies use the uniform grid; larger bodies are stored in an explicit list and checked against the active set. This keeps a colossal organism from creating enormous 2D grid queries and prevents a single giant from degrading every neighbour's broad phase.
+
+In infinite mode, `Physics` has no finite-boundary code. A non-finite position, velocity, mass or radius is repaired deterministically beside the player rather than propagating into the hash. Absorption and collision checks re-validate active state and LOD before use.
+
+The floating origin keeps all local coordinates close to the active simulation bubble. Velocities and relative positions are preserved bit-for-bit at rebase (apart from the subtraction of a common value). The physics/persistence split also means huge global sector integers never enter collision arithmetic.
+
+### Ejection and absorption
+
+Player and ordinary ejection share:
+
+```text
+v_body'     = v - (q / M) · u · d
+v_particle' = v + ((M - q) / M) · u · d
+```
+
+Ejected droplets remain real physical bodies. The player's mass cost, cooldown, minimum-mass floor and budget of 72 live droplets are unchanged from the previous economy. The absorption advantage remains 8% radius, with persistent multi-victim feeding for the player.
+
+## Camera and rendering LOD
+
+The camera's zoom is continuous:
+
+```text
+zoom = baseZoom × (startMass / currentMass) ^ 0.4
+     = baseZoom × (startRadius / currentRadius) ^ 0.8
+```
+
+The zoom is purely visual; physics reads neither camera zoom nor projection. The previous exponential smoothing, follow rate, look-ahead and orbit-mode menu behaviour are preserved. There is no hard upper zoom cap and only a tiny floating-point safety floor (`1e-9`); a player that shrinks zooms in, and a player that grows zooms out across thousands of times its starting radius. The decorative floor is not an organism size cap.
+
+Render LOD:
+
+- **Full mesh shader** for every planet at or above `rendering.minSpherePixels` (0.85 px screen radius), including the player, NPC planets, ejected droplets and linked feeding bodies. There is no per-body sprite replacement: the planet you see is the volumetric mesh. At mass 17,000 this is about 3,300 visible meshes at 1440×900.
+- **Aggregate haze** for sectors that are distant or when zoom is below `world.render.aggregateZoom` (0.36). Each cluster is a pooled additive sprite scaled by its cluster radius.
+- **Macro aggregates** when the visible window exceeds 720 sectors, using a coarse deterministic grid. This is visual only.
+
+The aggregate layer sits behind the pooled sphere meshes. It is rebuilt each frame from sector plans and cached blueprints (LRU up to 1024 plans). Aggregate instances are pooled; no new geometry, material or GPU resource is created per frame.
+
+The sphere layer, background, effects and aggregate layer all use the same camera transform. During a floating-origin rebase, camera and free particles shift with the world; sphere positions come from body data each frame.
+
+## Persistence
+
+The settings/progress mechanism remains in `localStorage`. World state is separate:
+
+- `WorldPersistence` opens IndexedDB `phosma-world` with a `worlds` store and a `sectors` store.
+- One run slot exists per campaign chapter (`campaign-0`…`campaign-2`) plus `zen`.
+- The meta record stores run id, mode, level, seed, start/target mass, origin, player state, time, time scale, stats and a timestamp.
+- Sector records are written only when dirty. They store removed source ids, live overrides in sector-relative coordinates, baseline count/mass, production, spawn counter, summary and modification flag.
+- Saves are captured synchronously but written asynchronously. The game serialises writes through a chained promise, does not block rendering and does not save every frame.
+- Autosave runs every 8 real seconds while playing, on pause, when leaving to the menu, when the page is hidden and on `pagehide`.
+- `Continue` on the main menu loads the last slot. Starting a fresh chapter clears that slot first.
+
+On resume, the game reconstructs the deterministic sector, applies persisted removals/overrides, restores the player/origin and then resumes streaming. Consumed organisms stay consumed; modified populations do not reset.
+
+If IndexedDB is unavailable (private mode, blocked storage, Node tests), the store falls back to localStorage, then to an in-memory store. Persistence failure never interrupts gameplay.
+
+## UI, telemetry and localization
+
+All visible copy remains English-first with a complete Russian dictionary. The UI preserves the existing Pixi canvas, menu, chapter select, HUD, pause/settings/victory/defeat modals, sound controls and touch/keyboard input.
+
+Changes forced by the infinite world:
+
+- the finite “rim distance” readout is replaced by a **Sector** index plus a local biomass bar;
+- the HUD sector map is a local window around the player, retains its player marker, risk colours, viewport rectangle and scanning wave, and draws the logical sector lattice only inside the HUD schematic;
+- coordinates are signed global coordinates, while the physics origin remains local;
+- the main menu adds **Continue** when a saved universe exists;
+- the victory screen adds **Continue drifting** and raises the next milestone.
+
+The ambient menu scene remains an authored, finite, non-interactive field behind the title screen. It is presentation, not the playable campaign world.
+
+## Verification summary
+
+Current checks:
+
+- 38 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
+- A hardware-GPU probe at mass 200 on a 1920×1080 viewport showed that the actual cliff was simulation scope, not the planet shader: the old viewport-driven logic promoted 25 sectors to full physics. Capping the active bubble by the player's physical radius reduced resident bodies from about 4,600 to about 2,400 and active sectors from 25 to 9; an uncapped 2×-flow stress run rose from roughly 48 fps to roughly 776 fps on an RTX 5080.
+- At mass 17,000 in a 1440×900 view, the old fixed near ring left only a small 5×5 square of detailed planets. The view-following render ring now loads 13×13 sectors (169 sectors, about 17,000 bodies, ~6,600 visible) while the active physics bubble stays at 9 sectors. Every visible planet above the sub-pixel threshold is a full shader mesh (about 3,300 meshes, zero planet sprites); a 3-second run measured about 117 fps on an RTX 5080 and about 100 fps on the integrated AMD Radeon.
+- browser smoke: described at the top of this file. It uses the production `dist/` build and Chrome/Edge; headless software WebGL is sufficient for correctness checks, not a hardware benchmark.
+- production build: `npm run build` with Vite 8.4.6 and PixiJS 8.24.0.
+
+## Known limitations and trade-offs
+
+- The inline active physics bubble is bounded (normally 3×3 sectors, at most 5×5 when the player's own radius spans sectors). The render ring follows the view up to 17×17 sectors; beyond that, distant populations are visually aggregated, not interactively simulated. Bodies become fully physical again as the active bubble reaches them.
+- Only a small minority of organisms are active hunters. The ecology is intentionally lightweight, not a full population genetics or fluid simulation.
+- Bounded primary production restores small life slowly; it does not replace consumed giant biomass one-for-one. A region can remain visibly depleted for a long time.
+- The heavy apex tail can produce enormous physical radii. Those organisms are real physical bodies, so they can dominate a local view and collision queries; the large-body collision path keeps this bounded algorithmically, not by capping mass.
+- The development autopilot in `scripts/playthrough.mjs` predates the living hunter ecology and is not a calibrated completion test for the infinite campaign; it is retained as a rough exploratory pilot, not part of `npm test`.
+- A save slot loads sector overlays needed for resume and the manager's resident window is bounded in memory. A very long-lived save may contain many modified distant sectors; only the compact records are stored, not live `Body` objects.
+- The decorative background parallax eventually reaches float precision limits at fantastically large global distances. The physics coordinate path is unaffected because of the floating origin.
+- Browser verification runs on headless SwiftShader in CI-like environments. Real-device feel and GPU frame rate still deserve a manual pass on ordinary desktop hardware.

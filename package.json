@@ -2,7 +2,7 @@
   "name": "phosma",
   "version": "0.1.0",
   "private": true,
-  "description": "PHOSMA — a slow 2D cosmic cell game with volumetric-looking life.",
+  "description": "PHOSMA — a slow 2D cosmic cell game in an infinite procedurally generated ecosystem.",
   "homepage": "https://neuromask.github.io/phosma/",
   "repository": {
     "type": "git",

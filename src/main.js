@@ -3,6 +3,7 @@ import { Application } from 'pixi.js';
 import { GAME_CONFIG } from './config/gameConfig.js';
 import { GameState } from './core/GameState.js';
 import { Game } from './core/Game.js';
+import { WorldPersistence } from './core/WorldPersistence.js';
 import { Renderer } from './rendering/Renderer.js';
 import { Controls } from './input/Controls.js';
 import { AudioEngine } from './audio/AudioEngine.js';
@@ -86,6 +87,7 @@ async function boot() {
 
   const audio = new AudioEngine(state.settings);
   const controls = new Controls(app.canvas);
+  const worldStore = new WorldPersistence();
 
   let game = null;
   const ui = new UIController({
@@ -95,7 +97,7 @@ async function boot() {
     onAction: (action, data) => game?.handleAction(action, data),
   });
 
-  game = new Game({ state, renderer, controls, audio, ui, i18n });
+  game = new Game({ state, renderer, controls, audio, ui, i18n, worldStore });
 
   // Audio contexts may only start after a real gesture. Button handlers call
   // unlock as well; these capture canvas and focused-control gestures too.
@@ -121,6 +123,9 @@ async function boot() {
 
   document.addEventListener('visibilitychange', () => {
     game.onVisibilityChange(document.hidden);
+  });
+  window.addEventListener('pagehide', () => {
+    game.onPageHide();
   });
 
   app.canvas.addEventListener(
@@ -158,7 +163,23 @@ async function boot() {
           phase: state.phase,
           sceneKind: game.sceneKind,
           levelIndex: game.activeLevelIndex,
-          world: simulation ? { ...simulation.world } : null,
+          world: simulation
+            ? simulation.infinite
+              ? {
+                  infinite: true,
+                  sectorSize: simulation.world.sectorSize,
+                  originX: simulation.originX,
+                  originY: simulation.originY,
+                }
+              : { ...simulation.world }
+            : null,
+          origin: simulation
+            ? { x: simulation.originX ?? 0, y: simulation.originY ?? 0 }
+            : null,
+          sector: simulation?.sectorManager?.getHudState?.() ?? null,
+          sectors: simulation?.sectorManager?.debugState ?? null,
+          hasSave: game.hasSave,
+          worldSlot: game.worldSlot,
           bodyCount: bodies.length,
           ordinaryCount: simulation?._countOrdinary?.() ?? 0,
           ejectedCount: bodies.filter((body) => body.kind === 'ejected').length,
@@ -167,6 +188,8 @@ async function boot() {
                 id: player.id,
                 x: player.x,
                 y: player.y,
+                globalX: player.x + (simulation.originX ?? 0),
+                globalY: player.y + (simulation.originY ?? 0),
                 vx: player.vx,
                 vy: player.vy,
                 mass: player.mass,

@@ -2,8 +2,6 @@ import { CAMPAIGN_LEVELS } from '../config/levels.js';
 import { GamePhase } from '../core/GameState.js';
 
 const TOTAL_LEVELS = CAMPAIGN_LEVELS.length;
-const RIM_NEAR_THRESHOLD = 0.45;
-const RIM_AT_THRESHOLD = 0.82;
 const TAU = Math.PI * 2;
 const MAP_BODY_COLORS = ['#ffc76e', '#7aefbf', '#ff91b4', '#b7a0ff', '#74d4ff'];
 const MAP_THREAT_COLOR = '#ff86a8';
@@ -111,8 +109,9 @@ export class UIController {
   }
 
   _coordinate(value) {
-    const safe = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-    return String(safe).padStart(4, '0');
+    const safe = Number.isFinite(value) ? Math.round(value) : 0;
+    const sign = safe < 0 ? '−' : '';
+    return `${sign}${String(Math.abs(safe)).padStart(4, '0')}`;
   }
 
   _signed(value, digits = 1) {
@@ -147,17 +146,22 @@ export class UIController {
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const worldWidth = Math.max(1, model.worldWidth || 1);
-    const worldHeight = Math.max(1, model.worldHeight || 1);
+    const windowWidth = Math.max(1, model.mapWindowWidth || model.viewWidth || 1);
+    const windowHeight = Math.max(1, model.mapWindowHeight || model.viewHeight || 1);
     const padX = 9;
     const padY = 7;
-    const scale = Math.min((width - padX * 2) / worldWidth, (height - padY * 2) / worldHeight);
-    const mapWidth = worldWidth * scale;
-    const mapHeight = worldHeight * scale;
+    const scale = Math.min(
+      (width - padX * 2) / windowWidth,
+      (height - padY * 2) / windowHeight,
+    );
+    const mapWidth = windowWidth * scale;
+    const mapHeight = windowHeight * scale;
     const left = (width - mapWidth) * 0.5;
     const top = (height - mapHeight) * 0.5;
-    const toX = (x) => left + x * scale;
-    const toY = (y) => top + y * scale;
+    const playerX = Number.isFinite(model.x) ? model.x : 0;
+    const playerY = Number.isFinite(model.y) ? model.y : 0;
+    const toX = (x) => left + ((x - playerX) / windowWidth + 0.5) * mapWidth;
+    const toY = (y) => top + ((y - playerY) / windowHeight + 0.5) * mapHeight;
 
     const backdrop = ctx.createLinearGradient(0, 0, width, height);
     backdrop.addColorStop(0, 'rgba(6, 20, 38, 0.96)');
@@ -191,6 +195,35 @@ export class UIController {
       ctx.stroke();
     }
 
+    // The HUD schematic may show the logical sector lattice; the playfield
+    // itself never draws a sector grid. Only draw it when the spacing is
+    // readable and the cells are finite in number.
+    const sectorSize = Number(model.sectorSize) || 0;
+    if (sectorSize > 0 && sectorSize * scale > 4) {
+      ctx.strokeStyle = 'rgba(155, 223, 250, 0.11)';
+      ctx.lineWidth = 0.6;
+      const minKx = Math.floor((playerX - windowWidth * 0.5) / sectorSize);
+      const maxKx = Math.ceil((playerX + windowWidth * 0.5) / sectorSize);
+      const minKy = Math.floor((playerY - windowHeight * 0.5) / sectorSize);
+      const maxKy = Math.ceil((playerY + windowHeight * 0.5) / sectorSize);
+      if (maxKx - minKx < 80 && maxKy - minKy < 80) {
+        for (let kx = minKx; kx <= maxKx; kx += 1) {
+          const x = toX(kx * sectorSize);
+          ctx.beginPath();
+          ctx.moveTo(x, top);
+          ctx.lineTo(x, top + mapHeight);
+          ctx.stroke();
+        }
+        for (let ky = minKy; ky <= maxKy; ky += 1) {
+          const y = toY(ky * sectorSize);
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(left + mapWidth, y);
+          ctx.stroke();
+        }
+      }
+    }
+
     // Luminous world frame with brighter instrument-style corners.
     ctx.strokeStyle = 'rgba(135, 220, 248, 0.26)';
     ctx.lineWidth = 1;
@@ -218,10 +251,10 @@ export class UIController {
     if (playerVisible) {
       const halfW = Math.max(1, model.viewWidth || 1) * 0.5;
       const halfH = Math.max(1, model.viewHeight || 1) * 0.5;
-      const vx0 = toX(Math.max(0, model.x - halfW));
-      const vx1 = toX(Math.min(worldWidth, model.x + halfW));
-      const vy0 = toY(Math.max(0, model.y - halfH));
-      const vy1 = toY(Math.min(worldHeight, model.y + halfH));
+      const vx0 = toX(model.x - halfW);
+      const vx1 = toX(model.x + halfW);
+      const vy0 = toY(model.y - halfH);
+      const vy1 = toY(model.y + halfH);
       ctx.fillStyle = 'rgba(98, 211, 246, 0.055)';
       ctx.fillRect(vx0, vy0, Math.max(1, vx1 - vx0), Math.max(1, vy1 - vy0));
       ctx.strokeStyle = 'rgba(133, 226, 249, 0.32)';
@@ -401,7 +434,47 @@ export class UIController {
     ].join('');
   }
 
-  _menuTemplate() {
+  _menuTemplate(payload = {}) {
+    const hasSave = Boolean(payload.hasSave);
+    const buttons = [];
+    let index = 1;
+    if (hasSave) {
+      buttons.push(
+        this._menuButton(
+          'continue',
+          String(index).padStart(2, '0'),
+          'menu.continue',
+          'menu.continueHint',
+          'continue',
+          true,
+        ),
+      );
+      index += 1;
+    }
+    buttons.push(
+      this._menuButton(
+        'campaign',
+        String(index).padStart(2, '0'),
+        'menu.campaign',
+        'menu.campaignHint',
+        'campaign',
+        !hasSave,
+      ),
+    );
+    index += 1;
+    buttons.push(
+      this._menuButton('zen', String(index).padStart(2, '0'), 'menu.zen', 'menu.zenHint', 'zen'),
+    );
+    index += 1;
+    buttons.push(
+      this._menuButton(
+        'settings',
+        String(index).padStart(2, '0'),
+        'menu.settings',
+        null,
+        'settings',
+      ),
+    );
     return [
       '<section class="screen screen--menu" data-screen="menu">',
       '  <div class="screen__veil screen__veil--menu" aria-hidden="true"></div>',
@@ -415,9 +488,7 @@ export class UIController {
       '    <div class="logo-rule" aria-hidden="true"><span></span><i></i><span></span></div>',
       `    <p class="menu__tagline">${this.t('meta.tagline')}</p>`,
       '    <nav class="menu-actions">',
-      this._menuButton('campaign', '01', 'menu.campaign', 'menu.campaignHint', 'campaign', true),
-      this._menuButton('zen', '02', 'menu.zen', 'menu.zenHint', 'zen'),
-      this._menuButton('settings', '03', 'menu.settings', null, 'settings'),
+      ...buttons,
       '    </nav>',
       '  </div>',
       `  <p class="menu__footer">${this.t('menu.footer')}</p>`,
@@ -508,17 +579,14 @@ export class UIController {
     const speed = payload.speed ?? 0;
     const maxSpeed = Math.max(1, payload.maxSpeed ?? 98);
     const speedRatio = clamp01(speed / maxSpeed);
-    const rimDistance = Math.max(0, payload.rimDistance ?? 0);
-    const rimRatio = clamp01(payload.rimProximity ?? 0);
+    const sectorDensity = clamp01(payload.sectorDensity ?? 0);
+    const sectorLabel = `${payload.sectorX ?? 0}, ${payload.sectorY ?? 0}`;
     const massText = this.fmt(payload.mass ?? 0, 1);
     const speedText = this.fmt(payload.timeScale ?? 0.5, 2);
     const collapsed = this.telemetryCollapsed;
     const muted = Boolean(this.state.settings.muted);
-    const nearRim = rimRatio > RIM_NEAR_THRESHOLD;
-    const atRim = rimRatio > RIM_AT_THRESHOLD;
-
     return [
-      `<aside class="telemetry${collapsed ? ' is-collapsed' : ''}${nearRim ? ' is-near-rim' : ''}${atRim ? ' is-at-rim' : ''}" data-telemetry aria-label="${this.t('telemetry.title')}">`,
+      `<aside class="telemetry${collapsed ? ' is-collapsed' : ''}" data-telemetry aria-label="${this.t('telemetry.title')}">`,
       '  <span class="telemetry__scan" aria-hidden="true"></span>',
       '  <header class="telemetry__head">',
       `    <button type="button" class="telemetry__toggle" data-action="toggle-telemetry" aria-expanded="${!collapsed}" aria-label="${this.t(collapsed ? 'telemetry.expand' : 'telemetry.collapse')}">${ICONS.chevron}</button>`,
@@ -580,9 +648,9 @@ export class UIController {
       `      <div><dt>${this.t('telemetry.absorbed')}</dt><dd><span data-tm="absorbed">${payload.absorbed ?? 0}</span></dd></div>`,
       `      <div><dt>${this.t('telemetry.droplets')}</dt><dd><span data-tm="droplets">${payload.droplets ?? 0}</span></dd></div>`,
       '    </dl>',
-      '    <div class="telemetry__block telemetry__block--rim">',
-      `      <div class="telemetry__row"><span class="telemetry__label">${this.t('telemetry.rim')}</span><span class="telemetry__readout"><b data-tm="rim">${this.fmt(rimDistance, 0)}</b><small>${this.t('telemetry.unit')}</small></span></div>`,
-      `      <div class="telemetry__bar telemetry__bar--rim" aria-hidden="true"><span class="telemetry__bar-fill" data-tm="rim-bar" style="transform: scaleX(${rimRatio.toFixed(4)})"></span></div>`,
+      '    <div class="telemetry__block telemetry__block--sector" title="' + this.t('telemetry.sectorBar') + '">',
+      `      <div class="telemetry__row"><span class="telemetry__label">${this.t('telemetry.sector')}</span><span class="telemetry__readout"><b data-tm="sector" aria-label="${this.t('telemetry.sectorAria', { x: payload.sectorX ?? 0, y: payload.sectorY ?? 0, percent: Math.round(sectorDensity * 100) })}">${sectorLabel}</b></span></div>`,
+      `      <div class="telemetry__bar telemetry__bar--sector" aria-hidden="true" title="${this.t('telemetry.sectorBar')}"><span class="telemetry__bar-fill" data-tm="sector-bar" style="transform: scaleX(${sectorDensity.toFixed(4)})"></span></div>`,
       '    </div>',
       '    <footer class="telemetry__foot">',
       `      <span class="telemetry__foot-item"><span>${this.t('telemetry.time')}</span><b data-tm="time">${this.i18n.formatTime(payload.gameTime ?? 0)}</b></span>`,
@@ -711,9 +779,16 @@ export class UIController {
         actions.push(
           `<button type="button" class="button button--primary button--wide" data-action="next-level" data-autofocus><span>${this.t('victory.next')}</span>${ICONS.arrow}</button>`,
         );
+        actions.push(
+          `<button type="button" class="button button--ghost" data-action="continue-victory">${this.t('victory.continue')}</button>`,
+        );
+      } else {
+        actions.push(
+          `<button type="button" class="button button--primary button--wide" data-action="continue-victory" data-autofocus><span>${this.t('victory.continue')}</span>${ICONS.arrow}</button>`,
+        );
       }
       actions.push(
-        `<button type="button" class="button button--ghost ${payload.hasNext ? '' : 'button--wide button--primary-ghost'}" data-action="replay-level" ${payload.hasNext ? '' : 'data-autofocus'}>${this.t('victory.replay')}</button>`,
+        `<button type="button" class="button button--ghost" data-action="replay-level">${this.t('victory.replay')}</button>`,
       );
       actions.push(
         `<button type="button" class="button button--ghost button--quiet" data-action="level-select">${this.t('victory.levels')}</button>`,
@@ -848,7 +923,7 @@ export class UIController {
     this.hudLayer.hidden = !(phase === GamePhase.PLAYING || phase === GamePhase.PAUSED);
 
     if (phase === GamePhase.MENU) {
-      this.screenLayer.innerHTML = this._menuTemplate();
+      this.screenLayer.innerHTML = this._menuTemplate(this.payload);
     } else if (phase === GamePhase.LEVEL_SELECT) {
       this.screenLayer.innerHTML = this._levelSelectTemplate();
     } else {
@@ -1037,7 +1112,7 @@ export class UIController {
     setTm('radius', this.fmt(model.radius ?? 0, 1));
     setTm('ecosystem', String(model.ecosystemCount ?? 0));
     setTm('absorbed', String(model.absorbed ?? 0));
-    setTm('rim', this.fmt(Math.max(0, model.rimDistance ?? 0), 0));
+    setTm('sector', `${model.sectorX ?? 0}, ${model.sectorY ?? 0}`);
     setTm('time', this.i18n.formatTime(model.gameTime ?? 0));
     setTm('flow', `${this.fmt(model.timeScale ?? 0.5, 2)}×`);
 
@@ -1045,11 +1120,18 @@ export class UIController {
     const speedBar = telemetryPanel.querySelector('[data-tm="speed-bar"]');
     if (speedBar) speedBar.style.transform = `scaleX(${speedRatio.toFixed(4)})`;
 
-    const rimRatio = clamp01(model.rimProximity ?? 0);
-    const rimBar = telemetryPanel.querySelector('[data-tm="rim-bar"]');
-    if (rimBar) rimBar.style.transform = `scaleX(${rimRatio.toFixed(4)})`;
-    telemetryPanel.classList.toggle('is-near-rim', rimRatio > RIM_NEAR_THRESHOLD);
-    telemetryPanel.classList.toggle('is-at-rim', rimRatio > RIM_AT_THRESHOLD);
+    const sectorDensity = clamp01(model.sectorDensity ?? 0);
+    const sectorBar = telemetryPanel.querySelector('[data-tm="sector-bar"]');
+    if (sectorBar) sectorBar.style.transform = `scaleX(${sectorDensity.toFixed(4)})`;
+    const sectorReadout = telemetryPanel.querySelector('[data-tm="sector"]');
+    sectorReadout?.setAttribute(
+      'aria-label',
+      this.t('telemetry.sectorAria', {
+        x: model.sectorX ?? 0,
+        y: model.sectorY ?? 0,
+        percent: Math.round(sectorDensity * 100),
+      }),
+    );
     if (!telemetryPanel.classList.contains('is-collapsed')) {
       this._drawTelemetryMap(model);
     }

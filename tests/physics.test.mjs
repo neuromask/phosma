@@ -339,6 +339,29 @@ test('a feeding predator can drain several directly overlapping victims at once'
   assert.equal(sim.stats.absorbed, 2, 'both meals count for the player');
 });
 
+test('player absorption feedback is limited to prey at least 20% of the player radius', () => {
+  const sim = makeSim();
+  const predator = sim.addBody({
+    kind: 'player',
+    x: 5000,
+    y: 5000,
+    mass: 100,
+  });
+  const tiny = sim.addBody({ kind: 'ordinary', x: 5200, y: 5000, mass: 1 });
+  const substantial = sim.addBody({ kind: 'ordinary', x: 5400, y: 5000, mass: 5 });
+
+  assert.equal(sim.beginAbsorption(predator, tiny), true);
+  assert.equal(sim.beginAbsorption(predator, substantial), true);
+  const starts = sim.takeEvents().filter((event) => event.type === 'absorbStart');
+  const tinyStart = starts.find((event) => event.victimId === tiny.id);
+  const substantialStart = starts.find((event) => event.victimId === substantial.id);
+
+  assert.equal(tinyStart.feedbackEligible, false, 'invisible specks stay silent');
+  assert.ok(tinyStart.sizeRatio < 0.2);
+  assert.equal(substantialStart.feedbackEligible, true, 'a visible meal gets feedback');
+  assert.ok(substantialStart.sizeRatio >= 0.2);
+});
+
 test('touching an already bonded victim captures a second body into the same meal', () => {
   const sim = makeSim();
   const contract = GAME_CONFIG.physics.absorption.contactFactor;

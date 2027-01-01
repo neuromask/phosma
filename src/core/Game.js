@@ -4,6 +4,7 @@ import { GamePhase } from './GameState.js';
 import {
   createAmbientSimulation,
   createCampaignSimulation,
+  createResumedSimulation,
   createZenSimulation,
 } from './WorldFactory.js';
 
@@ -15,13 +16,14 @@ const clamp01 = (value) => Math.min(1, Math.max(0, value));
  * only reads bodies, and UI only receives plain view models.
  */
 export class Game {
-  constructor({ state, renderer, controls, audio, ui, i18n }) {
+  constructor({ state, renderer, controls, audio, ui, i18n, worldStore = null }) {
     this.state = state;
     this.renderer = renderer;
     this.controls = controls;
     this.audio = audio;
     this.ui = ui;
     this.i18n = i18n;
+    this.worldStore = worldStore;
 
     this.simulation = null;
     this.sceneKind = 'ambient';
@@ -34,6 +36,12 @@ export class Game {
     this.hudClock = 0;
     this.lastPlayerMass = 0;
     this.halted = false;
+    this.hasSave = false;
+    this.lastSlot = null;
+    this.worldSlot = null;
+    this.runId = null;
+    this.autosaveClock = 0;
+    this._saveChain = Promise.resolve();
 
     this.controls.onKey = (action, event) => this.handleKey(action, event);
     this.controls.onGesture = () => {
@@ -46,17 +54,35 @@ export class Game {
     return this.i18n.t(key, variables);
   }
 
-  start() {
+  async start() {
     this.audio.setSettings(this.state.settings);
+    if (this.worldStore) {
+      try {
+        await this.worldStore.init();
+        const slot = await this.worldStore.getLastSlot();
+        if (slot) {
+          const meta = await this.worldStore.loadMeta(slot);
+          if (meta) {
+            this.hasSave = true;
+            this.lastSlot = slot;
+          }
+        }
+      } catch {
+        this.hasSave = false;
+      }
+    }
     this.enterMenu();
   }
 
-  _bindSimulation(simulation, kind, levelIndex = -1) {
+  _bindSimulation(simulation, kind, levelIndex = -1, { slot = null, runId = null } = {}) {
     this.simulation = simulation;
     this.sceneKind = kind;
     this.sceneId += 1;
     this.activeLevelIndex = kind === 'campaign' ? levelIndex : -1;
     this.zen = kind === 'zen';
+    this.worldSlot = slot;
+    this.runId = runId;
+    this.autosaveClock = 0;
     this.afterglowTime = 0;
     this.hudClock = 0;
     this.lastPlayerMass = simulation.player?.mass ?? 0;
@@ -72,14 +98,118 @@ export class Game {
     this._bindSimulation(createAmbientSimulation(), 'ambient', -1);
   }
 
+  _buildWorldMeta() {
+    const simulation = this.simulation;
+    if (!simulation || !this.worldSlot || !this.runId) return null;
+    const player = simulation.player;
+    return {
+      version: 2,
+      slot: this.worldSlot,
+      runId: this.runId,
+      mode: simulation.mode,
+      levelIndex: this.activeLevelIndex,
+      levelId: simulation.levelId,
+      seed: simulation.seed,
+      startMass: simulation.startMass ?? simulation.referenceMass,
+      targetMass: simulation.targetMass,
+      referenceMass: simulation.referenceMass,
+      time: simulation.time,
+      timeScale: simulation.timeScale,
+      targetTimeScale: simulation.targetTimeScale,
+      originX: simulation.originX,
+      originY: simulation.originY,
+      player: player
+        ? {
+            x: player.x,
+            y: player.y,
+            vx: player.vx,
+            vy: player.vy,
+            mass: player.mass,
+          }
+        : null,
+      stats: { ...simulation.stats },
+      savedAt: Date.now(),
+    };
+  }
+
+  _persistWorldBatch({ slot, runId, meta, entries, manager }) {
+    if (!this.worldStore || !slot || !runId) return Promise.resolve();
+    const sectors = entries.map((entry) => entry.record);
+    return this.worldStore
+      .saveWorld({ slot, runId, meta, sectors })
+      .then(() => {
+        manager?.acknowledgeSaved(entries);
+        this.lastSlot = slot;
+      })
+      .catch(() => {
+        // Persistence is best-effort; a blocked/full store must not interrupt
+        // the living world. Dirty sectors remain available for the next try.
+      });
+  }
+
+  /**
+   * Capture synchronously, write asynchronously. Chained promises preserve
+   * ordering and let a scene switch finish its last save without blocking.
+   */
+  _saveCurrentWorld() {
+    const simulation = this.simulation;
+    const slot = this.worldSlot;
+    const runId = this.runId;
+    if (
+      !this.worldStore ||
+      !slot ||
+      !runId ||
+      !simulation ||
+      simulation.mode === 'ambient' ||
+      !simulation.sectorManager
+    ) {
+      return this._saveChain;
+    }
+    const meta = this._buildWorldMeta();
+    const entries = simulation.sectorManager.collectSaveBatch();
+    const manager = simulation.sectorManager;
+    this._saveChain = this._saveChain
+      .then(() => this._persistWorldBatch({ slot, runId, meta, entries, manager }))
+      .catch(() => {});
+    return this._saveChain;
+  }
+
+  _flushCurrentWorld() {
+    if (this.worldSlot && this.simulation?.sectorManager) {
+      this._saveCurrentWorld();
+    }
+  }
+
+  async _drainSaves() {
+    try {
+      await this._saveChain;
+    } catch {
+      // ignore
+    }
+  }
+
+  _tickAutosave(dt) {
+    if (!this.worldStore || !this.worldSlot) return;
+    this.autosaveClock += dt;
+    const interval = GAME_CONFIG.world.persistence.autosaveSeconds;
+    if (this.autosaveClock < interval) return;
+    this.autosaveClock = 0;
+    this._saveCurrentWorld();
+  }
+
   enterMenu() {
+    this._flushCurrentWorld();
     this.state.phase = GamePhase.MENU;
     this._startAmbient();
     this.ui.updateAim({ visible: false });
-    this.ui.setPhase(GamePhase.MENU, { phase: GamePhase.MENU });
+    this.ui.setPhase(GamePhase.MENU, {
+      phase: GamePhase.MENU,
+      hasSave: this.hasSave,
+    });
   }
 
   enterLevelSelect() {
+    this._flushCurrentWorld();
     this.state.phase = GamePhase.LEVEL_SELECT;
     if (this.sceneKind !== 'ambient') this._startAmbient();
     this.controls.setEnabled(false);
@@ -87,7 +217,46 @@ export class Game {
     this.ui.setPhase(GamePhase.LEVEL_SELECT, { phase: GamePhase.LEVEL_SELECT });
   }
 
-  startLevel(levelIndex) {
+  _newRunId() {
+    return `${Date.now().toString(36)}-${Math.floor(Math.random() * 0xffffffff).toString(36)}`;
+  }
+
+  _campaignSlot(levelIndex) {
+    return `campaign-${levelIndex}`;
+  }
+
+  _worldCallbacks(slot, runId) {
+    if (!this.worldStore) return { loadSector: null, onEvict: null };
+    return {
+      loadSector: ({ sx, sy }) => this.worldStore.loadSector(slot, sx, sy, runId),
+      onEvict: (record) =>
+        this.worldStore.saveSector(slot, runId, record).catch(() => {
+          // A failed background write must not reject an unawaited promise.
+        }),
+    };
+  }
+
+  async _prepareFreshSlot(slot) {
+    this.hasSave = false;
+    this.lastSlot = slot;
+    await this._drainSaves();
+    if (!this.worldStore) {
+      this.worldSlot = slot;
+      this.runId = this._newRunId();
+      return;
+    }
+    try {
+      await this.worldStore.init();
+      await this.worldStore.clearSlot(slot);
+      await this.worldStore.setLastSlot(slot);
+    } catch {
+      // Persistence is optional; the universe still works without storage.
+    }
+    this.worldSlot = slot;
+    this.runId = this._newRunId();
+  }
+
+  async startLevel(levelIndex) {
     if (
       !Number.isInteger(levelIndex) ||
       levelIndex < 0 ||
@@ -97,21 +266,77 @@ export class Game {
       return false;
     }
 
-    const simulation = createCampaignSimulation(levelIndex);
-    this._bindSimulation(simulation, 'campaign', levelIndex);
+    const slot = this._campaignSlot(levelIndex);
+    await this._prepareFreshSlot(slot);
+    const callbacks = this._worldCallbacks(slot, this.runId);
+    const simulation = createCampaignSimulation(levelIndex, callbacks);
+    this._bindSimulation(simulation, 'campaign', levelIndex, {
+      slot,
+      runId: this.runId,
+    });
     this.state.phase = GamePhase.PLAYING;
     this.controls.setEnabled(true);
     this.ui.setPhase(GamePhase.PLAYING, this._makePayload());
+    this.hasSave = Boolean(this.worldStore);
+    this.lastSlot = slot;
+    this._saveCurrentWorld({ immediateMeta: true });
     return true;
   }
 
-  startZen() {
-    const simulation = createZenSimulation();
-    this._bindSimulation(simulation, 'zen', -1);
+  async startZen() {
+    const slot = 'zen';
+    await this._prepareFreshSlot(slot);
+    const callbacks = this._worldCallbacks(slot, this.runId);
+    const simulation = createZenSimulation(callbacks);
+    this._bindSimulation(simulation, 'zen', -1, {
+      slot,
+      runId: this.runId,
+    });
     this.state.phase = GamePhase.PLAYING;
     this.controls.setEnabled(true);
     this.ui.setPhase(GamePhase.PLAYING, this._makePayload());
+    this.hasSave = Boolean(this.worldStore);
+    this.lastSlot = slot;
+    this._saveCurrentWorld({ immediateMeta: true });
     return true;
+  }
+
+  /**
+   * Resume the last saved universe. This is the only path that loads a world;
+   * picking a chapter from the menu starts a fresh run intentionally.
+   */
+  async continueWorld() {
+    if (!this.worldStore) return false;
+    try {
+      await this._drainSaves();
+      await this.worldStore.init();
+      const slot = (await this.worldStore.getLastSlot()) ?? this.lastSlot;
+      if (!slot) return false;
+      const meta = await this.worldStore.loadMeta(slot);
+      if (!meta) {
+        this.hasSave = false;
+        return false;
+      }
+      const sectors = await this.worldStore.loadSectors(slot, meta.runId);
+      const simulation = createResumedSimulation(
+        meta,
+        sectors,
+        this._worldCallbacks(slot, meta.runId),
+      );
+      const kind = simulation.mode === 'zen' ? 'zen' : 'campaign';
+      this._bindSimulation(simulation, kind, simulation.levelIndex, {
+        slot,
+        runId: meta.runId,
+      });
+      this.hasSave = true;
+      this.lastSlot = slot;
+      this.state.phase = GamePhase.PLAYING;
+      this.controls.setEnabled(true);
+      this.ui.setPhase(GamePhase.PLAYING, this._makePayload());
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   restartCurrent() {
@@ -144,6 +369,7 @@ export class Game {
     this.controls.setEnabled(false);
     this.ui.updateAim({ visible: false });
     this.ui.setPhase(GamePhase.PAUSED, this._makePayload());
+    this._saveCurrentWorld();
   }
 
   resumeGame() {
@@ -179,20 +405,30 @@ export class Game {
       absorbed: 0,
       droplets: 0,
       gameTime: 0,
-      rimDistance: 0,
-      rimProximity: 0,
-      worldWidth: 0,
-      worldHeight: 0,
+      sectorX: 0,
+      sectorY: 0,
+      sectorDensity: 0,
+      sectorSize: simulation?.world?.sectorSize ?? 2048,
+      sectorsGenerated: 0,
+      activeBodies: 0,
+      nearbyBodies: 0,
+      infinite: false,
+      worldWidth: null,
+      worldHeight: null,
       viewWidth: 0,
       viewHeight: 0,
+      mapWindowWidth: 0,
+      mapWindowHeight: 0,
       mapBodies: [],
     };
     if (!simulation) return payload;
 
     const player = simulation.player;
     payload.mass = player?.mass ?? 0;
-    payload.x = player?.x ?? 0;
-    payload.y = player?.y ?? 0;
+    const originX = simulation.originX ?? 0;
+    const originY = simulation.originY ?? 0;
+    payload.x = player ? player.x + originX : 0;
+    payload.y = player ? player.y + originY : 0;
     payload.vx = player?.vx ?? 0;
     payload.vy = player?.vy ?? 0;
     payload.speed = player?.speed ?? 0;
@@ -200,10 +436,15 @@ export class Game {
     payload.maxSpeed = simulation.playerSpeedLimit(player);
     payload.absorbed = simulation.stats.absorbed;
     payload.gameTime = simulation.time;
-    payload.worldWidth = simulation.world.width;
-    payload.worldHeight = simulation.world.height;
+    payload.infinite = Boolean(simulation.infinite);
+    payload.worldWidth = simulation.infinite ? null : simulation.world.width;
+    payload.worldHeight = simulation.infinite ? null : simulation.world.height;
     payload.viewWidth = this.renderer.camera.width / Math.max(this.renderer.camera.zoom, 0.001);
     payload.viewHeight = this.renderer.camera.height / Math.max(this.renderer.camera.zoom, 0.001);
+    payload.mapWindowWidth = payload.viewWidth * 1.35;
+    payload.mapWindowHeight = payload.viewHeight * 1.35;
+    const mapHalfWidth = payload.mapWindowWidth * 0.5;
+    const mapHalfHeight = payload.mapWindowHeight * 0.5;
 
     let ordinaryCount = 0;
     let droplets = 0;
@@ -220,30 +461,37 @@ export class Game {
       if (body.kind === 'ejected') risk = 3;
       else if (body.radius >= dangerRadius) risk = 2;
       else if (body.radius <= preyRadius) risk = 0;
-      mapBodies.push([body.x, body.y, body.radius, risk, body.colorIndex]);
+      const globalX = body.x + originX;
+      const globalY = body.y + originY;
+      if (
+        Math.abs(globalX - payload.x) <= mapHalfWidth + body.radius &&
+        Math.abs(globalY - payload.y) <= mapHalfHeight + body.radius
+      ) {
+        mapBodies.push([globalX, globalY, body.radius, risk, body.colorIndex]);
+      }
+    }
+    if (mapBodies.length > 1100) {
+      mapBodies.sort((a, b) => {
+        const dax = a[0] - payload.x;
+        const day = a[1] - payload.y;
+        const dbx = b[0] - payload.x;
+        const dby = b[1] - payload.y;
+        return dax * dax + day * day - (dbx * dbx + dby * dby);
+      });
+      mapBodies.length = 1100;
     }
     payload.ecosystemCount = ordinaryCount;
     payload.droplets = droplets;
     payload.mapBodies = mapBodies;
 
-    if (player) {
-      payload.rimDistance = Math.max(
-        0,
-        Math.min(
-          player.x,
-          simulation.world.width - player.x,
-          player.y,
-          simulation.world.height - player.y,
-        ),
-      );
-      // The gauge spans the whole inward approach, not just the visual rim
-      // reach: 0 at the centre of the shorter world axis, 1 at the boundary.
-      // It therefore begins filling long before the glowing edge enters view.
-      const rimSpan = Math.max(
-        1,
-        Math.min(simulation.world.width, simulation.world.height) * 0.5,
-      );
-      payload.rimProximity = clamp01(1 - payload.rimDistance / rimSpan);
+    if (simulation.sectorManager) {
+      const hud = simulation.sectorManager.getHudState();
+      payload.sectorX = hud.sectorX;
+      payload.sectorY = hud.sectorY;
+      payload.sectorDensity = hud.sectorDensity;
+      payload.sectorsGenerated = hud.sectorsGenerated;
+      payload.activeBodies = hud.activeBodies;
+      payload.nearbyBodies = hud.nearbyBodies;
     }
     payload.timeScale = simulation.timeScale;
     payload.canSlow =
@@ -273,16 +521,27 @@ export class Game {
   _handleSimEvents(events) {
     const simulation = this.simulation;
     for (const event of events) {
+      if (event.type === 'rebase') {
+        this.renderer.shiftOrigin(event.shiftX, event.shiftY);
+        continue;
+      }
       if (event.type === 'ejected') {
         this.audio.playEject();
         continue;
       }
       if (event.type === 'absorbStart') {
-        this.audio.playAbsorb(event.mass);
+        // Only substantial player meals get an audio cue. Background
+        // predation stays silent, and absorbing invisible specks must not
+        // become a wall of overlapping drain sounds.
+        if (event.predatorIsPlayer && event.feedbackEligible) {
+          this.audio.playAbsorb(event.mass);
+        }
         continue;
       }
       if (event.type === 'absorbComplete') {
-        if (event.predatorIsPlayer) this.audio.playGrowth(event.absorbedMass);
+        if (event.predatorIsPlayer && event.feedbackEligible) {
+          this.audio.playGrowth(event.absorbedMass);
+        }
         continue;
       }
       if (event.type === 'victory') {
@@ -337,6 +596,16 @@ export class Game {
     payload.hasNext = this.activeLevelIndex < CAMPAIGN_LEVELS.length - 1;
     payload.tutorialKey = null;
     this.ui.setPhase(GamePhase.VICTORY, payload);
+  }
+
+  continueAfterVictory() {
+    if (this.state.phase !== GamePhase.VICTORY) return false;
+    const simulation = this.simulation;
+    if (!simulation?.continueAfterVictory()) return false;
+    this.state.phase = GamePhase.PLAYING;
+    this.controls.setEnabled(true);
+    this.ui.setPhase(GamePhase.PLAYING, this._makePayload());
+    return true;
   }
 
   _finishDefeat() {
@@ -422,6 +691,9 @@ export class Game {
     if (!silent) this.audio.playUi();
 
     switch (action) {
+      case 'continue':
+        this.continueWorld();
+        break;
       case 'campaign':
         this.enterLevelSelect();
         break;
@@ -461,6 +733,9 @@ export class Game {
       case 'next-level':
         this.nextLevel();
         break;
+      case 'continue-victory':
+        this.continueAfterVictory();
+        break;
       case 'replay-level':
         this.replayCurrent();
         break;
@@ -493,7 +768,13 @@ export class Game {
   onVisibilityChange(hidden) {
     if (hidden && this.state.phase === GamePhase.PLAYING) {
       this.pauseGame();
+    } else if (hidden) {
+      this._saveCurrentWorld();
     }
+  }
+
+  onPageHide() {
+    this._saveCurrentWorld();
   }
 
   halt() {
@@ -528,6 +809,10 @@ export class Game {
 
     if (phase === GamePhase.PLAYING) {
       if (simulation.player) this.lastPlayerMass = simulation.player.mass;
+      simulation.setViewport(
+        this.renderer.camera.width / Math.max(this.renderer.camera.zoom, 1e-6),
+        this.renderer.camera.height / Math.max(this.renderer.camera.zoom, 1e-6),
+      );
       const pointer = this.controls.pointer;
       const pressed = this.controls.takePress();
       const engaged = pointer.engaged || pressed;
@@ -561,6 +846,7 @@ export class Game {
           engaged: pointer.engaged || pressed,
           invertAim: this.state.settings.invertAim,
         });
+        this._tickAutosave(dt);
       } else {
         this.renderer.updateCamera(simulation, dt);
         this.renderer.render(simulation, {

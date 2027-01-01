@@ -18,6 +18,7 @@ import {
   SPHERE_FRAGMENT,
   SPHERE_VERTEX,
 } from './shaders.js';
+import { screenRadiusOf } from './bodyLod.js';
 
 const EXTENT = GAME_CONFIG.rendering.sphereExtent;
 const RGB_PALETTES = PALETTE.map(paletteToRgb);
@@ -111,9 +112,10 @@ export class SphereRenderer {
    * @param {number} time simulation visual time
    * @param {{left:number,right:number,top:number,bottom:number}} visible
    */
-  sync(bodies, time, visible) {
+  sync(bodies, time, visible, zoom = 1) {
     this._seen.clear();
     const limitPad = 8;
+    const minPixels = GAME_CONFIG.rendering.minSpherePixels;
 
     for (const body of bodies.values()) {
       if (!body.active) continue;
@@ -128,6 +130,14 @@ export class SphereRenderer {
         continue;
       }
 
+      // Visibility only. Physics mass/radius are never touched. Every visible
+      // planet is a full shader mesh; bodies below the sub-pixel threshold are
+      // represented by the aggregate haze.
+      const screenRadius = screenRadiusOf(body, zoom);
+      if (screenRadius < minPixels) {
+        continue;
+      }
+
       this._seen.add(body.id);
       let item = this.active.get(body.id);
       if (!item) {
@@ -139,7 +149,7 @@ export class SphereRenderer {
 
       const isEjected = body.kind === 'ejected';
       const palette =
-        body.isPlayer || isEjected
+        body.isPlayer || (isEjected && body.colorIndex < 0)
           ? playerPalette
           : RGB_PALETTES[
               ((body.colorIndex % RGB_PALETTES.length) + RGB_PALETTES.length) %
@@ -157,10 +167,16 @@ export class SphereRenderer {
 
       const kind = body.isPlayer ? 1 : isEjected ? 2 : 0;
       let energy = 0;
-      if (body.absorbedById !== null) {
-        energy = 0.52 + 0.24 * Math.sin(time * 7.2 + body.seed * 30);
-      } else if (body.absorbingVictimIds.length > 0) {
-        energy = 0.46 + 0.18 * Math.sin(time * 4.3 + body.seed * 17);
+      if (body.isPlayer) {
+        if (body.absorbedById !== null) {
+          energy = 0.52 + 0.24 * Math.sin(time * 7.2 + body.seed * 30);
+        } else if (
+          body.absorbingVictimIds.some(
+            (victimId) => bodies.get(victimId)?.absorbFeedbackEligible === true,
+          )
+        ) {
+          energy = 0.46 + 0.18 * Math.sin(time * 4.3 + body.seed * 17);
+        }
       }
 
       const mesh = item.mesh;

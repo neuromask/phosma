@@ -24,16 +24,18 @@ export class Forces {
     let ax = 0;
     let ay = 0;
 
-    if (body.x < bounds.margin) {
-      ax += ((bounds.margin - body.x) / bounds.margin) * bounds.strength;
-    } else if (body.x > world.width - bounds.margin) {
-      ax -= ((body.x - (world.width - bounds.margin)) / bounds.margin) * bounds.strength;
-    }
+    if (!world.infinite) {
+      if (body.x < bounds.margin) {
+        ax += ((bounds.margin - body.x) / bounds.margin) * bounds.strength;
+      } else if (body.x > world.width - bounds.margin) {
+        ax -= ((body.x - (world.width - bounds.margin)) / bounds.margin) * bounds.strength;
+      }
 
-    if (body.y < bounds.margin) {
-      ay += ((bounds.margin - body.y) / bounds.margin) * bounds.strength;
-    } else if (body.y > world.height - bounds.margin) {
-      ay -= ((body.y - (world.height - bounds.margin)) / bounds.margin) * bounds.strength;
+      if (body.y < bounds.margin) {
+        ay += ((bounds.margin - body.y) / bounds.margin) * bounds.strength;
+      } else if (body.y > world.height - bounds.margin) {
+        ay -= ((body.y - (world.height - bounds.margin)) / bounds.margin) * bounds.strength;
+      }
     }
 
     if (ax !== 0 || ay !== 0) {

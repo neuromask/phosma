@@ -25,6 +25,14 @@ export class Body {
     density,
     colorIndex = 0,
     seed = 0,
+    sourceId = null,
+    sectorKey = null,
+    sectorX = null,
+    sectorY = null,
+    tier = null,
+    lod = 'active',
+    spawned = false,
+    referenceMass = null,
   }) {
     if (!Number.isFinite(id) || !Number.isFinite(x) || !Number.isFinite(y)) {
       throw new TypeError('Body requires a finite id and position.');
@@ -49,6 +57,16 @@ export class Body {
     this.radius = radiusForMass(mass, density);
     this.colorIndex = colorIndex;
     this.seed = seed;
+    this.sourceId = sourceId;
+    this.sectorKey = sectorKey;
+    this.sectorX = sectorX;
+    this.sectorY = sectorY;
+    this.tier = tier;
+    // Simulation LOD is deliberately not a rendering hint. 'active' bodies
+    // run full physics; 'nearby' bodies are retained at reduced frequency.
+    this.lod = lod;
+    this.spawned = spawned;
+    this.referenceMass = referenceMass;
     this.active = true;
     this.age = 0;
 
@@ -59,6 +77,9 @@ export class Body {
     this.absorbingVictimIds = [];
     this.absorbOriginalMass = 0;
     this.absorptionStartedAt = 0;
+    this.absorbInitialRadius = 0;
+    this.absorbFeedbackRatio = 0;
+    this.absorbFeedbackEligible = false;
   }
 
   setMass(mass) {

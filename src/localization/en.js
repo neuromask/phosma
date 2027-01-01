@@ -5,7 +5,7 @@
 export default {
   meta: {
     tagline: 'A slow drift through living light.',
-    stage: 'Stage I · First Drift',
+    stage: 'Infinite living universe',
   },
   languageNames: {
     en: 'English',
@@ -18,6 +18,8 @@ export default {
   },
   menu: {
     language: 'Language',
+    continue: 'Continue',
+    continueHint: 'Return to the universe you left',
     campaign: 'Campaign',
     campaignHint: 'Three chapters of quiet growth',
     zen: 'Zen mode',
@@ -27,7 +29,7 @@ export default {
     credits: 'Credits and links',
     github: 'PHOSMA on GitHub',
     telegram: 'Author on Telegram — neuromask',
-    version: 'Stage I',
+    version: 'Infinite',
   },
   levels: {
     eyebrow: 'Campaign',
@@ -98,11 +100,13 @@ export default {
     ecosystem: 'Ecosystem',
     absorbed: 'Absorbed',
     droplets: 'Droplets',
-    map: 'Sector map',
-    mapAria: 'Sector map showing your position, nearby organisms and the current viewport',
+    map: 'Local sector map',
+    mapAria: 'Local sector map showing your position, nearby organisms and the current viewport',
     you: 'You',
     threat: 'Threat',
-    rim: 'Rim distance',
+    sector: 'Sector',
+    sectorAria: 'Current infinite sector {x}, {y}; local biomass {percent} percent of carrying capacity',
+    sectorBar: 'Local population biomass relative to its carrying capacity',
     time: 'Time adrift',
     flow: 'Flow',
     speedUnit: 'u/s',
@@ -161,6 +165,7 @@ export default {
     time: 'Time adrift',
     absorbed: 'Lights gathered',
     next: 'Next chapter',
+    continue: 'Continue drifting',
     replay: 'Drift again',
     levels: 'Chapters',
     final: 'All three chapters complete',

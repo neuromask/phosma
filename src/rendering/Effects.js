@@ -388,6 +388,11 @@ export class Effects {
       }
 
       if (event.type === 'absorbStart') {
+        // Feeding between distant organisms is simulated for the ecosystem,
+        // but its visual flourish would compete with the player's own meals
+        // and can flood the particle pool in a dense sector. Keep absorption
+        // feedback player-only and only for meals that are actually visible.
+        if (!event.predatorIsPlayer || !event.feedbackEligible) continue;
         const victim = sim.getBody(event.victimId);
         const palette = this._paletteForBody(victim);
         this._burst(event.x, event.y, {
@@ -417,6 +422,7 @@ export class Effects {
       }
 
       if (event.type === 'absorbComplete') {
+        if (!event.predatorIsPlayer || !event.feedbackEligible) continue;
         const predator = sim.getBody(event.predatorId);
         const palette = this._paletteForBody(predator);
         const count = Math.min(30, 14 + Math.floor(event.absorbedMass * 0.65));
@@ -632,14 +638,16 @@ export class Effects {
     // a soft layer of starlight without competing with the gameplay bodies.
     this._emitAmbientMotes(sim, dt);
 
-    // Absorption streams: every active bond gets its own small bundle of
-    // soft light, so a predator feeding on several nearby bodies shows all
-    // of those streams at once.
+    // Absorption streams are player-only. NPC feeding still happens in the
+    // simulation and mass economy, but it does not create hundreds of GPU
+    // particles in the background.
     this._seen.clear();
     for (const predator of sim.bodies.values()) {
+      if (!predator.isPlayer) continue;
       for (const victimId of predator.absorbingVictimIds) {
         const victim = sim.getBody(victimId);
         if (!victim || !victim.active) continue;
+        if (!victim.absorbFeedbackEligible) continue;
 
         const flowKey = `${predator.id}:${victimId}`;
         this._seen.add(flowKey);
@@ -662,10 +670,13 @@ export class Effects {
       if (!this._seen.has(id)) this._flowAccumulators.delete(id);
     }
 
-    // Fast ejected droplets and the moving player leave a brief, soft wake.
+    // Only the player's own fast droplets and the player body leave a brief
+    // wake. NPC exhaust is still a physical, visible droplet, but it does not
+    // spend particles on background trails.
     this._seen.clear();
     for (const body of sim.bodies.values()) {
-      const isDroplet = body.kind === 'ejected';
+      const isDroplet =
+        body.kind === 'ejected' && body.ownerId === sim.playerId;
       const isPlayer = body.isPlayer;
       if ((!isDroplet && !isPlayer) || !body.active) continue;
       this._seen.add(body.id);
@@ -777,6 +788,27 @@ export class Effects {
       particle.sprite.tint = particle.tint;
     }
     this._updateRings(dt);
+  }
+
+  /**
+   * Keep visual particles anchored to the same physical bodies after a
+   * floating-origin rebase. Flow particles already resolve their endpoints
+   * through body ids every frame, so only free-flying effects need a shift.
+   */
+  shiftOrigin(deltaX, deltaY) {
+    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+    for (const particle of this.particles) {
+      if (!particle.active || particle.kind === 'flow') continue;
+      particle.x += deltaX;
+      particle.y += deltaY;
+      particle.sprite.position.set(particle.x, particle.y);
+    }
+    for (const ring of this.ringParticles) {
+      if (!ring.active) continue;
+      ring.x += deltaX;
+      ring.y += deltaY;
+      ring.sprite.position.set(ring.x, ring.y);
+    }
   }
 
   clear() {

@@ -33,13 +33,15 @@ export class Physics {
     this.config = config;
     this.allowAbsorption = allowAbsorption;
     this.forces = new Forces(config);
-    this.hash = new SpatialHash(config.spatialHash.cellSize);
+    this.hash = new SpatialHash(config.spatialHash.cellSize, {
+      largeFactor: config.spatialHash.largeFactor ?? 4,
+    });
     this._bodyScratch = [];
   }
 
   step(sim, dt) {
     for (const body of sim.bodies.values()) {
-      if (!body.active) continue;
+      if (!body.active || body.lod !== 'active') continue;
       body.age += dt;
       this.forces.applyAmbient(body, sim, dt);
       body.x += body.vx * dt;
@@ -53,13 +55,38 @@ export class Physics {
   }
 
   _containBodies(sim) {
+    if (sim.world.infinite) {
+      // Infinite mode has no walls. The only containment is numerical: a
+      // corrupted body is re-seeded beside the player with zero velocity
+      // instead of propagating NaN/Infinity into the spatial index.
+      const anchor = sim.player;
+      for (const body of sim.bodies.values()) {
+        if (!body.active || body.lod !== 'active') continue;
+        if (
+          Number.isFinite(body.x) &&
+          Number.isFinite(body.y) &&
+          Number.isFinite(body.vx) &&
+          Number.isFinite(body.vy) &&
+          Number.isFinite(body.mass) &&
+          Number.isFinite(body.radius)
+        ) {
+          continue;
+        }
+        body.x = (anchor?.x ?? 0) + ((body.seed ?? 0.5) - 0.5) * 16;
+        body.y = (anchor?.y ?? 0) + (((body.seed ?? 0.5) * 1.618) % 1 - 0.5) * 16;
+        body.vx = 0;
+        body.vy = 0;
+        if (!Number.isFinite(body.mass) || body.mass <= 0) body.setMass(0.1);
+      }
+      return;
+    }
     const padding = this.config.worldPadding;
     const width = sim.world.width;
     const height = sim.world.height;
     const min = -padding;
 
     for (const body of sim.bodies.values()) {
-      if (!body.active) continue;
+      if (!body.active || body.lod !== 'active') continue;
 
       if (
         !Number.isFinite(body.x) ||
@@ -95,13 +122,14 @@ export class Physics {
     const absorption = this.config.absorption;
 
     for (const predator of sim.bodies.values()) {
+      if (!predator.active || predator.lod !== 'active') continue;
       if (predator.absorbingVictimIds.length === 0) continue;
       // A predator can drain several victims in the same fixed step. Snapshot
       // the ids because completion mutates the live bond list.
       for (const victimId of [...predator.absorbingVictimIds]) {
         if (!predator.active) break;
         const victim = sim.bodies.get(victimId);
-        if (!victim || !victim.active) {
+        if (!victim || !victim.active || victim.lod !== 'active') {
           const staleIndex = predator.absorbingVictimIds.indexOf(victimId);
           if (staleIndex >= 0) predator.absorbingVictimIds.splice(staleIndex, 1);
           continue;
@@ -160,7 +188,7 @@ export class Physics {
     const bodies = this._bodyScratch;
     bodies.length = 0;
     for (const body of sim.bodies.values()) {
-      if (body.active) bodies.push(body);
+      if (body.active && body.lod === 'active') bodies.push(body);
     }
 
     this.hash.rebuild(bodies);

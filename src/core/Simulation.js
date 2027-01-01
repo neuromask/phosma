@@ -2,11 +2,9 @@ import { GAME_CONFIG } from '../config/gameConfig.js';
 import { Body, radiusForMass } from '../physics/Body.js';
 import { ejectionMassFor, playerSpeedLimitFor } from '../physics/Movement.js';
 import { Physics } from '../physics/Physics.js';
+import { Ecology } from './Ecology.js';
 import {
   mulberry32,
-  pick,
-  randomLogRange,
-  randomRange,
 } from './random.js';
 
 const TAU = Math.PI * 2;
@@ -26,18 +24,34 @@ export class Simulation {
     levelIndex = -1,
     levelId = null,
     timeScale = null,
+    originX = 0,
+    originY = 0,
+    enableAI = false,
+    referenceMass = null,
   }) {
-    if (!world || !(world.width > 0) || !(world.height > 0)) {
+    if (!world || (!world.infinite && !(world.width > 0 && world.height > 0))) {
       throw new TypeError('Simulation needs a world with positive dimensions.');
     }
 
-    this.world = { width: world.width, height: world.height };
+    this.infinite = Boolean(world.infinite);
+    this.world = {
+      ...world,
+      width: this.infinite ? Number.POSITIVE_INFINITY : world.width,
+      height: this.infinite ? Number.POSITIVE_INFINITY : world.height,
+    };
     this.config = config;
     this.mode = mode;
     this.seed = seed >>> 0;
     this.rng = mulberry32(this.seed);
     this.levelIndex = levelIndex;
     this.levelId = levelId;
+    this.originX = Number.isFinite(originX) ? originX : 0;
+    this.originY = Number.isFinite(originY) ? originY : 0;
+    this.referenceMass = Number.isFinite(referenceMass) ? referenceMass : null;
+    this.viewport = {
+      width: config.camera.baseWidth,
+      height: config.camera.baseHeight,
+    };
 
     this.bodies = new Map();
     this._nextId = 1;
@@ -66,12 +80,15 @@ export class Simulation {
       absorbedMass: 0,
       respawns: 0,
       time: 0,
+      npcEjections: 0,
     };
 
     this.zen = null;
     this.zenSpawnClock = 0;
     this.zenSpawned = 0;
     this.zenCleaned = 0;
+    this.sectorManager = null;
+    this.ecology = enableAI ? new Ecology(config) : null;
 
     this.physics = new Physics(config.physics, { allowAbsorption });
   }
@@ -85,6 +102,55 @@ export class Simulation {
     return this.bodies.get(id) ?? null;
   }
 
+  setViewport(width, height) {
+    if (Number.isFinite(width) && width > 0) this.viewport.width = width;
+    if (Number.isFinite(height) && height > 0) this.viewport.height = height;
+  }
+
+  localToGlobal(x, y) {
+    return { x: x + this.originX, y: y + this.originY };
+  }
+
+  globalToLocal(x, y) {
+    return { x: x - this.originX, y: y - this.originY };
+  }
+
+  /**
+   * Floating-origin rebase. Local positions, velocities, bonds and visual
+   * offsets are shifted together; the relative geometry is unchanged and the
+   * global universe coordinate of the player is preserved as origin + local.
+   * The origin itself is only ever advanced by finite values, so ordinary
+   * pairwise physics never touches a huge coordinate.
+   */
+  rebaseIfNeeded() {
+    if (!this.infinite) return null;
+    const player = this.player;
+    if (!player) return null;
+    const limit = this.config.world.rebaseThreshold;
+    if (Math.abs(player.x) <= limit && Math.abs(player.y) <= limit) return null;
+    const shiftX = player.x;
+    const shiftY = player.y;
+    for (const body of this.bodies.values()) {
+      if (!body.active) continue;
+      body.x -= shiftX;
+      body.y -= shiftY;
+    }
+    this.originX += shiftX;
+    this.originY += shiftY;
+    if (this._lastPlayerPosition) {
+      this._lastPlayerPosition.x -= shiftX;
+      this._lastPlayerPosition.y -= shiftY;
+    }
+    const event = {
+      shiftX,
+      shiftY,
+      originX: this.originX,
+      originY: this.originY,
+    };
+    this.emit('rebase', event);
+    return event;
+  }
+
   addBody({
     kind = 'ordinary',
     role = 'wanderer',
@@ -95,6 +161,14 @@ export class Simulation {
     mass,
     colorIndex = 0,
     seed = null,
+    sourceId = null,
+    sectorKey = null,
+    sectorX = null,
+    sectorY = null,
+    tier = null,
+    lod = 'active',
+    spawned = false,
+    referenceMass = null,
   }) {
     const id = this._nextId;
     this._nextId += 1;
@@ -111,6 +185,14 @@ export class Simulation {
       density: this.config.physics.density,
       colorIndex,
       seed: seed ?? this.rng(),
+      sourceId,
+      sectorKey,
+      sectorX,
+      sectorY,
+      tier,
+      lod,
+      spawned,
+      referenceMass,
     });
 
     this.bodies.set(id, body);
@@ -184,12 +266,28 @@ export class Simulation {
       this.timeScale = this.targetTimeScale;
     }
 
+    const rebase = this.rebaseIfNeeded();
+    const aimOffsetX = rebase?.shiftX ?? 0;
+    const aimOffsetY = rebase?.shiftY ?? 0;
+
+    if (this.sectorManager) {
+      this.sectorManager.update({
+        simDt: delta * this.timeScale,
+        viewWidth: this.viewport.width,
+        viewHeight: this.viewport.height,
+      });
+    }
+
     this.ejectionCooldown = Math.max(0, this.ejectionCooldown - delta * this.timeScale);
 
     if (input?.engaged && this.ejectionCooldown <= 0) {
       const player = this.player;
       if (player) {
-        const particle = this.ejectToward(input.aimX, input.aimY, Boolean(input.invertAim));
+        const particle = this.ejectToward(
+          input.aimX - aimOffsetX,
+          input.aimY - aimOffsetY,
+          Boolean(input.invertAim),
+        );
         if (particle) {
           this.ejectionCooldown = this.config.ejection.cooldown;
         } else if (player.mass <= this.config.ejection.minPlayerMass) {
@@ -226,8 +324,8 @@ export class Simulation {
     this.physics.step(this, dt);
     this.stats.time = this.time;
 
-    if (this.mode === 'zen' && this.allowAbsorption && !this.playerDefeated) {
-      this._updateZen(dt);
+    if (this.ecology && !this.playerDefeated) {
+      this.ecology.update(this, dt);
     }
 
     this._checkObjective();
@@ -242,12 +340,27 @@ export class Simulation {
       this.player.mass + 1e-9 >= this.targetMass
     ) {
       this.victory = true;
-      this.finished = true;
       this.emit('victory', {
         mass: this.player.mass,
         targetMass: this.targetMass,
       });
     }
+  }
+
+  /**
+   * Campaign objectives are milestones, not the end of the universe. Continuing
+   * raises the next goal and keeps the same ecosystem, origin and progression
+   * alive, so there is never a final maximum player mass.
+   */
+  continueAfterVictory() {
+    if (!this.victory) return false;
+    const oldTarget = this.targetMass ?? this.player?.mass ?? 1;
+    const nextTarget = Math.max(oldTarget * 4, (this.player?.mass ?? oldTarget) * 2);
+    this.victory = false;
+    this.finished = false;
+    this.playerDefeated = false;
+    this.targetMass = Number.isFinite(nextTarget) ? nextTarget : null;
+    return true;
   }
 
   /**
@@ -270,16 +383,52 @@ export class Simulation {
     if (this.finished || this.playerDefeated) return null;
     const player = this.player;
     if (!player || !player.active) return null;
+    return this._ejectAlong(player, aimX, aimY, {
+      invertAim,
+      referenceMass: this.startMass ?? player.mass,
+      player: true,
+      colorIndex: -1,
+    });
+  }
 
+  /**
+   * Eject from any ordinary organism. AI hunters call this with their current
+   * mass as the reference, so their pulses are paid for in the same mass and
+   * momentum currency as the player's.
+   */
+  ejectFromBody(body, aimX, aimY, options = {}) {
+    if (!body || !body.active || body.isPlayer) return null;
+    return this._ejectAlong(body, aimX, aimY, {
+      invertAim: Boolean(options.invertAim),
+      referenceMass: options.referenceMass ?? body.mass,
+      player: false,
+      colorIndex: options.colorIndex ?? body.colorIndex,
+      minMass: options.minMass ?? this.config.ejection.minMass,
+      npc: true,
+    });
+  }
+
+  _ejectAlong(
+    body,
+    aimX,
+    aimY,
+    {
+      invertAim = false,
+      referenceMass = null,
+      player = false,
+      colorIndex = -1,
+      minMass = null,
+    } = {},
+  ) {
     const cfg = this.config.ejection;
-    const massBefore = player.mass;
-    if (massBefore <= cfg.minPlayerMass) return null;
+    const massBefore = body.mass;
+    const minimumMass = minMass ?? (player ? cfg.minPlayerMass : cfg.minMass);
+    if (!(massBefore > minimumMass)) return null;
 
-    let dx = aimX - player.x;
-    let dy = aimY - player.y;
+    let dx = aimX - body.x;
+    let dy = aimY - body.y;
     const length = Math.hypot(dx, dy);
     if (!Number.isFinite(length) || length < 1e-4) return null;
-
     dx /= length;
     dy /= length;
     if (invertAim) {
@@ -287,49 +436,74 @@ export class Simulation {
       dy = -dy;
     }
 
-    const referenceMass = this.startMass ?? massBefore;
-    let ejectedMass = ejectionMassFor(massBefore, referenceMass, cfg);
-    if (massBefore - ejectedMass < cfg.minPlayerMass) {
-      ejectedMass = massBefore - cfg.minPlayerMass;
+    let ejectedMass = ejectionMassFor(
+      massBefore,
+      referenceMass ?? (player ? this.startMass ?? massBefore : massBefore),
+      cfg,
+    );
+    if (!player && ejectedMass > cfg.maxFraction * massBefore + 1e-12) {
+      // A tiny organism cannot pay the minimum droplet without losing an
+      // unreasonable share of itself. It simply keeps drifting.
+      return null;
+    }
+    if (massBefore - ejectedMass < minimumMass) {
+      ejectedMass = massBefore - minimumMass;
     }
     if (ejectedMass < cfg.minMass || ejectedMass >= massBefore) return null;
 
-    const oldRadius = player.radius;
-    const vxBefore = player.vx;
-    const vyBefore = player.vy;
+    const oldRadius = body.radius;
+    const vxBefore = body.vx;
+    const vyBefore = body.vy;
     const relativeSpeed = cfg.relativeSpeed;
 
-    player.vx = vxBefore - (ejectedMass / massBefore) * relativeSpeed * dx;
-    player.vy = vyBefore - (ejectedMass / massBefore) * relativeSpeed * dy;
-    player.setMass(massBefore - ejectedMass);
-    this._lastPlayerPosition = { x: player.x, y: player.y };
+    body.vx = vxBefore - (ejectedMass / massBefore) * relativeSpeed * dx;
+    body.vy = vyBefore - (ejectedMass / massBefore) * relativeSpeed * dy;
+    body.setMass(massBefore - ejectedMass);
+    if (player) {
+      this._lastPlayerPosition = { x: body.x, y: body.y };
+    }
 
     const particle = this.addBody({
       kind: 'ejected',
       role: 'droplet',
-      x: player.x + dx * (oldRadius + player.radius + 2.5),
-      y: player.y + dy * (oldRadius + player.radius + 2.5),
+      x: body.x + dx * (oldRadius + body.radius + 2.5),
+      y: body.y + dy * (oldRadius + body.radius + 2.5),
       vx: vxBefore + ((massBefore - ejectedMass) / massBefore) * relativeSpeed * dx,
       vy: vyBefore + ((massBefore - ejectedMass) / massBefore) * relativeSpeed * dy,
       mass: ejectedMass,
-      colorIndex: -1,
+      colorIndex,
       seed: this.rng(),
     });
     particle.ejectedAt = this.time;
+    particle.ownerId = body.id;
 
-    this.stats.ejections += 1;
-    this.stats.ejectedMass += ejectedMass;
-
-    this.emit('ejected', {
-      id: particle.id,
-      x: particle.x,
-      y: particle.y,
-      mass: ejectedMass,
-      vx: particle.vx,
-      vy: particle.vy,
-      directionX: dx,
-      directionY: dy,
-    });
+    if (player) {
+      this.stats.ejections += 1;
+      this.stats.ejectedMass += ejectedMass;
+      this.emit('ejected', {
+        id: particle.id,
+        x: particle.x,
+        y: particle.y,
+        mass: ejectedMass,
+        vx: particle.vx,
+        vy: particle.vy,
+        directionX: dx,
+        directionY: dy,
+      });
+    } else {
+      // NPC pulses are silent and do not spam the player's ejection audio or
+      // the big cyan jet effect, but they are real physical droplets.
+      this.stats.npcEjections += 1;
+      this.emit('npcEjected', {
+        id: particle.id,
+        ownerId: body.id,
+        x: particle.x,
+        y: particle.y,
+        mass: ejectedMass,
+        directionX: dx,
+        directionY: dy,
+      });
+    }
 
     this._enforceEjectedBudget();
     return particle;
@@ -344,9 +518,13 @@ export class Simulation {
     const limit = this.config.ejection.maxEjectedParticles;
     if (ejectedCount <= limit) return;
 
-    for (const body of this.bodies.values()) {
-      if (ejectedCount <= limit) break;
-      if (body.kind === 'ejected' && !body.isLinked) {
+    const playerId = this.playerId;
+    for (const preservePlayerDroplets of [true, false]) {
+      for (const body of this.bodies.values()) {
+        if (ejectedCount <= limit) break;
+        if (body.kind !== 'ejected' || body.isLinked) continue;
+        const fromPlayer = body.ownerId === playerId;
+        if (preservePlayerDroplets && fromPlayer) continue;
         const id = body.id;
         this.removeBody(body);
         ejectedCount -= 1;
@@ -373,7 +551,12 @@ export class Simulation {
     predator.absorbingVictimIds.push(victim.id);
     victim.absorbedById = predator.id;
     victim.absorbOriginalMass = victim.mass;
+    victim.absorbInitialRadius = victim.radius;
+    victim.absorbFeedbackRatio = victim.radius / Math.max(predator.radius, 1e-9);
+    victim.absorbFeedbackEligible =
+      victim.absorbFeedbackRatio >= this.config.physics.absorption.feedbackSizeRatio;
     victim.absorptionStartedAt = this.time;
+    this.sectorManager?.noteAbsorptionStart(predator, victim);
 
     this.emit('absorbStart', {
       predatorId: predator.id,
@@ -381,6 +564,8 @@ export class Simulation {
       predatorIsPlayer: predator.isPlayer,
       victimIsPlayer: victim.isPlayer,
       mass: victim.mass,
+      sizeRatio: victim.absorbFeedbackRatio,
+      feedbackEligible: victim.absorbFeedbackEligible,
       x: victim.x,
       y: victim.y,
     });
@@ -410,6 +595,8 @@ export class Simulation {
       predatorIsPlayer: predator.isPlayer,
       victimWasPlayer,
       absorbedMass,
+      sizeRatio: victim.absorbFeedbackRatio,
+      feedbackEligible: victim.absorbFeedbackEligible,
       x: victimX,
       y: victimY,
     });
@@ -463,36 +650,10 @@ export class Simulation {
       this._lastPlayerPosition = { x: body.x, y: body.y };
     }
 
+    const manager = this.sectorManager;
     body.active = false;
     this.bodies.delete(body.id);
-  }
-
-  // -------------------------------------------------------------------------
-  // Zen ecology
-  // -------------------------------------------------------------------------
-
-  /**
-   * Populate the opening field around the player. All positions are chosen
-   * with rejection sampling so a newly created field has no accidental
-   * overlaps.
-   */
-  populateZenInitial(count) {
-    if (this.mode !== 'zen' || !this.zen || !this.player) return 0;
-    let added = 0;
-    let attempts = 0;
-    const maxAttempts = count * 12;
-
-    while (added < count && attempts < maxAttempts) {
-      attempts += 1;
-      const body = this._spawnZenBody(this.player, {
-        minRadius: this.zen.initialRadiusMin,
-        maxRadius: this.zen.initialRadiusMax,
-        initial: true,
-      });
-      if (body) added += 1;
-    }
-
-    return added;
+    if (manager && body.sectorKey) manager.noteBodyRemoved(body);
   }
 
   _countOrdinary() {
@@ -503,149 +664,10 @@ export class Simulation {
     return count;
   }
 
-  _updateZen(dt) {
-    const zen = this.zen;
-    const player = this.player;
-    if (!zen || !player) return;
-
-    const cleanupSq = zen.cleanupDistance * zen.cleanupDistance;
-    let ordinaryCount = 0;
-
-    // Remove far-away free organisms so the active population stays bounded.
-    // Linked bodies are kept so an absorption in progress cannot be broken.
-    // Deleting the current entry while iterating a Map is well-defined and
-    // avoids allocating a 100-element snapshot on every fixed step.
-    for (const body of this.bodies.values()) {
-      if (body.kind !== 'ordinary' || !body.active) continue;
-      const dx = body.x - player.x;
-      const dy = body.y - player.y;
-      const far = dx * dx + dy * dy > cleanupSq;
-      if (far && !body.isLinked) {
-        this.removeBody(body);
-        this.zenCleaned += 1;
-        continue;
-      }
-      ordinaryCount += 1;
-    }
-
-    const cap = Math.min(zen.hardCap, this.config.zen.hardCap);
-    if (ordinaryCount >= cap) return;
-
-    if (ordinaryCount < zen.targetPopulation) {
-      this.zenSpawnClock -= dt;
-      if (this.zenSpawnClock <= 0) {
-        const interval =
-          ordinaryCount < zen.lowPopulationThreshold
-            ? zen.spawnInterval * zen.lowPopulationMultiplier
-            : zen.spawnInterval;
-        this.zenSpawnClock = interval;
-        const body = this._spawnZenBody(player, {
-          minRadius: zen.spawnRadiusMin,
-          maxRadius: zen.spawnRadiusMax,
-          initial: false,
-        });
-        if (body) this.zenSpawned += 1;
-      }
-    } else {
-      // Do not bank time while the population is full.
-      this.zenSpawnClock = Math.max(0, Math.min(this.zenSpawnClock, zen.spawnInterval));
-    }
-
-  }
-
-  _spawnZenBody(player, { minRadius, maxRadius, initial }) {
-    const zen = this.zen;
-    const margin = 90;
-    const world = this.world;
-
-    for (let attempt = 0; attempt < 34; attempt += 1) {
-      const roll = this.rng();
-      const dangerous = roll >= 0.9;
-      const medium = roll >= 0.7 && roll < 0.9;
-      const allowedMin = dangerous
-        ? Math.max(minRadius, zen.dangerousSpawnRadiusMin)
-        : minRadius;
-      if (allowedMin > maxRadius) continue;
-
-      // A gentle outward bias keeps the opening view rich without crowding it.
-      const u = this.rng();
-      const distance =
-        allowedMin + (maxRadius - allowedMin) * (0.58 * Math.sqrt(u) + 0.42 * u);
-      const theta = this.rng() * TAU;
-      const x = player.x + Math.cos(theta) * distance;
-      const y = player.y + Math.sin(theta) * distance;
-      if (x < margin || y < margin || x > world.width - margin || y > world.height - margin) {
-        continue;
-      }
-
-      let mass;
-      let speeds;
-      let colors;
-      let role;
-
-      if (dangerous) {
-        mass = Math.min(
-          260,
-          Math.max(34, player.mass * randomRange(this.rng, 2.25, 4.0)),
-        );
-        speeds = [22, 34];
-        colors = [2, 3];
-        role = 'hunter';
-      } else if (medium) {
-        mass = randomLogRange(this.rng, 4.5, 13);
-        speeds = [25, 40];
-        colors = [1, 4, 0];
-        role = 'wanderer';
-      } else {
-        mass = randomLogRange(this.rng, 0.45, 4.5);
-        speeds = [28, 48];
-        colors = [0, 1, 4];
-        role = 'drift';
-      }
-
-      const radius = radiusForMass(mass, this.config.physics.density);
-      const minCenterDistance = radius + player.radius + 90;
-      if (distance < minCenterDistance) continue;
-
-      let overlaps = false;
-      for (const other of this.bodies.values()) {
-        const dx = other.x - x;
-        const dy = other.y - y;
-        const gap = radius + other.radius + (initial ? zen.separation : 12);
-        if (dx * dx + dy * dy < gap * gap) {
-          overlaps = true;
-          break;
-        }
-      }
-      if (overlaps) continue;
-
-      const direction = this.rng() * TAU;
-      const driftScale = this.config.physics.initialDriftScale ?? 1;
-      const speed = randomRange(this.rng, speeds[0], speeds[1]) * driftScale;
-      const body = this.addBody({
-        kind: 'ordinary',
-        role,
-        x,
-        y,
-        vx: Math.cos(direction) * speed,
-        vy: Math.sin(direction) * speed,
-        mass,
-        colorIndex: pick(this.rng, colors),
-        seed: this.rng(),
-      });
-      body.spawnedInZen = true;
-      return body;
-    }
-
-    return null;
-  }
-
   _findSafeRespawn(radius, origin) {
-    const world = this.world;
-    const margin = radius + 90;
     let best = {
-      x: Math.min(world.width - margin, Math.max(margin, origin.x)),
-      y: Math.min(world.height - margin, Math.max(margin, origin.y)),
+      x: origin.x,
+      y: origin.y,
       score: -Infinity,
     };
 
@@ -663,10 +685,6 @@ export class Simulation {
     }
 
     for (const [x, y] of samples) {
-      if (x < margin || y < margin || x > world.width - margin || y > world.height - margin) {
-        continue;
-      }
-
       let minimumSafety = Infinity;
       for (const other of this.bodies.values()) {
         if (!other.active) continue;
@@ -694,13 +712,10 @@ export class Simulation {
    * not reset.
    */
   respawnPlayer() {
-    if (this.mode !== 'zen' || !this.zen) return null;
-    const startMass = this.startMass ?? this.config.zen.startMass;
+    if (this.mode !== 'zen') return null;
+    const startMass = this.startMass ?? this.referenceMass ?? this.config.zen.startMass;
     const radius = radiusForMass(startMass, this.config.physics.density);
-    const origin = this._lastPlayerPosition ?? {
-      x: this.world.width * 0.5,
-      y: this.world.height * 0.5,
-    };
+    const origin = this._lastPlayerPosition ?? { x: 0, y: 0 };
     const spot = this._findSafeRespawn(radius, origin);
 
     this.playerDefeated = false;

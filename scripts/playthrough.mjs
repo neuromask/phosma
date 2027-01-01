@@ -1,7 +1,8 @@
 /**
  * Balance check: a small pilot that only uses the same real input contract as
  * the player (aim point + held pointer, ejection cooldown, fixed-step physics)
- * plays the three Stage I chapters. It is intentionally not part of the game.
+ * plays the three campaign milestones in the infinite universe. It is
+ * intentionally not part of the game and is not a calibrated completion test.
  *
  * Run: npm run test:balance
  */

@@ -10,6 +10,7 @@ import {
   randomRange,
 } from './random.js';
 import { Simulation } from './Simulation.js';
+import { SectorManager } from '../world/SectorManager.js';
 
 const TAU = Math.PI * 2;
 
@@ -104,189 +105,205 @@ function populateClusters(sim, scene, { player = null, safeRadius = 0, separatio
   return placed;
 }
 
-const ZONE_ROLES = {
-  micro: 'drift',
-  small: 'drift',
-  medium: 'wanderer',
-  large: 'wanderer',
-  huge: 'hunter',
-  giant: 'hunter',
-};
-
 /**
- * Stage-scale campaign ecology. Each zone is anchored relative to the player's
- * starting position and contains several mass tiers, so small cells naturally
- * gather around medium hosts, medium cells around large hosts, and so on.
- * Masses are multiples of the level's initial player mass. The seeded RNG
- * only picks exact positions, masses within the authored range, and headings.
+ * Create one infinite run. The player always begins at the centre of sector
+ * (0, 0), with the floating origin chosen so the local simulation coordinate
+ * is also zero. The origin is advanced later without changing relative state.
  */
-function populateZones(sim, level, { player, safeRadius = 0, separation = 22 } = {}) {
-  const rng = sim.rng;
-  const density = sim.config.physics.density;
-  const threshold = sim.config.physics.absorption.radiusAdvantage;
-  const driftScale = sim.config.physics.initialDriftScale ?? 1;
-  const tiers = sim.config.massTiers;
-  const startMass = level.player.mass;
-  const startX = level.player.position[0] * sim.world.width;
-  const startY = level.player.position[1] * sim.world.height;
-  const placed = [];
-
-  for (const zone of level.zones) {
-    const centerX = zone.anchor ? startX + zone.anchor[0] : zone.center[0] * sim.world.width;
-    const centerY = zone.anchor ? startY + zone.anchor[1] : zone.center[1] * sim.world.height;
-
-    for (const member of zone.members) {
-      const factors = member.factor ?? member.factors ?? tiers[member.tier];
-      if (!factors) throw new RangeError(`Unknown mass tier: ${member.tier}`);
-      const factorMin = Math.max(0.01, factors[0]);
-      const factorMax = Math.max(factorMin, factors[1]);
-      const massMin = startMass * factorMin;
-      const massMax = startMass * factorMax;
-
-      for (let index = 0; index < member.count; index += 1) {
-        let created = false;
-
-        for (let attempt = 0; attempt < 480 && !created; attempt += 1) {
-          const angle = rng() * TAU;
-          const radial = Math.sqrt(rng());
-          const x = centerX + Math.cos(angle) * radial * zone.rx;
-          const y = centerY + Math.sin(angle) * radial * zone.ry;
-
-          const mass = randomLogRange(rng, massMin, massMax);
-          const radius = radiusForMass(mass, density);
-          const edgePadding = radius + 28;
-          if (
-            x < edgePadding ||
-            y < edgePadding ||
-            x > sim.world.width - edgePadding ||
-            y > sim.world.height - edgePadding
-          ) {
-            continue;
-          }
-
-          if (tooCloseToPlayer({ x, y }, radius, player, threshold, safeRadius)) {
-            continue;
-          }
-
-          let overlaps = false;
-          for (const other of placed) {
-            const dx = other.x - x;
-            const dy = other.y - y;
-            const gap = radius + other.radius + separation;
-            if (dx * dx + dy * dy < gap * gap) {
-              overlaps = true;
-              break;
-            }
-          }
-          if (overlaps) continue;
-
-          const heading = rng() * TAU;
-          const speed = randomRange(rng, member.speeds[0], member.speeds[1]) * driftScale;
-          const body = sim.addBody({
-            kind: 'ordinary',
-            role: member.role ?? ZONE_ROLES[member.tier] ?? 'wanderer',
-            x,
-            y,
-            vx: Math.cos(heading) * speed,
-            vy: Math.sin(heading) * speed,
-            mass,
-            colorIndex: pick(rng, member.colors),
-            seed: rng(),
-          });
-          placed.push(body);
-          created = true;
-        }
-      }
-    }
-  }
-
-  return placed;
-}
-
-export function createCampaignSimulation(levelIndex, { config = GAME_CONFIG } = {}) {
-  const level = CAMPAIGN_LEVELS[levelIndex];
-  if (!level) throw new RangeError(`Unknown campaign level index: ${levelIndex}`);
-
+function createInfiniteSimulation({
+  mode,
+  seed,
+  startMass,
+  targetMass,
+  levelIndex = -1,
+  levelId = null,
+  config = GAME_CONFIG,
+  loadSector = null,
+  onEvict = null,
+}) {
+  const sectorSize = config.world.sectorSize;
+  const originX = sectorSize * 0.5;
+  const originY = sectorSize * 0.5;
   const sim = new Simulation({
-    world: level.world,
-    mode: 'campaign',
-    seed: level.seed,
+    world: { infinite: true, sectorSize },
+    mode,
+    seed,
     config,
     allowAbsorption: true,
     levelIndex,
-    levelId: level.id,
+    levelId,
+    enableAI: true,
+    originX,
+    originY,
+    referenceMass: startMass,
   });
 
-  const player = sim.addBody({
+  sim.addBody({
     kind: 'player',
     role: 'phosma',
-    x: level.player.position[0] * level.world.width,
-    y: level.player.position[1] * level.world.height,
+    x: 0,
+    y: 0,
     vx: 0,
     vy: 0,
-    mass: level.player.mass,
+    mass: startMass,
     colorIndex: -1,
     seed: sim.rng(),
+    referenceMass: startMass,
   });
 
-  sim.startMass = level.player.mass;
-  sim.targetMass = level.targetMass;
-
-  populateZones(sim, level, {
-    player,
-    safeRadius: level.safeRadius,
-    separation: level.separation,
-  });
-
+  sim.startMass = startMass;
+  sim.targetMass = targetMass;
   sim.setTimeScaleImmediate(config.timeScale.default);
+  sim.sectorManager = new SectorManager({
+    simulation: sim,
+    runSeed: seed,
+    referenceMass: startMass,
+    config,
+    loadSector,
+    onEvict,
+  });
+  sim.sectorManager.update({
+    simDt: 0,
+    viewWidth: config.camera.baseWidth,
+    viewHeight: config.camera.baseHeight,
+  });
   return sim;
+}
+
+export function createCampaignSimulation(
+  levelIndex,
+  { config = GAME_CONFIG, loadSector = null, onEvict = null } = {},
+) {
+  const level = CAMPAIGN_LEVELS[levelIndex];
+  if (!level) throw new RangeError(`Unknown campaign level index: ${levelIndex}`);
+
+  return createInfiniteSimulation({
+    mode: 'campaign',
+    seed: level.seed,
+    startMass: level.player.mass,
+    targetMass: level.targetMass,
+    levelIndex,
+    levelId: level.id,
+    config,
+    loadSector,
+    onEvict,
+  });
 }
 
 export function createZenSimulation({
   seed = (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0,
   config = GAME_CONFIG,
+  loadSector = null,
+  onEvict = null,
 } = {}) {
-  const source = config.zen;
-  const sim = new Simulation({
-    world: { width: source.worldWidth, height: source.worldHeight },
+  return createInfiniteSimulation({
     mode: 'zen',
     seed,
+    startMass: config.zen.startMass,
+    targetMass: null,
+    config,
+    loadSector,
+    onEvict,
+  });
+}
+
+/**
+ * Resume a saved infinite run. The deterministic blueprint is regenerated on
+ * demand; only consumed/changed sectors are supplied as persisted overlays.
+ */
+export function createResumedSimulation(
+  meta,
+  persistedRecords = [],
+  { config = GAME_CONFIG, loadSector = null, onEvict = null } = {},
+) {
+  if (!meta || !Number.isFinite(meta.seed)) {
+    throw new TypeError('A saved world needs a finite generation seed.');
+  }
+  const mode = meta.mode === 'zen' ? 'zen' : 'campaign';
+  const level = mode === 'campaign' ? CAMPAIGN_LEVELS[meta.levelIndex] : null;
+  if (mode === 'campaign' && !level) {
+    throw new RangeError(`Unknown saved chapter: ${meta.levelIndex}`);
+  }
+  const sectorSize = config.world.sectorSize;
+  const originX = Number.isFinite(meta.originX) ? meta.originX : sectorSize * 0.5;
+  const originY = Number.isFinite(meta.originY) ? meta.originY : sectorSize * 0.5;
+  const startMass = Number.isFinite(meta.startMass)
+    ? meta.startMass
+    : level?.player.mass ?? config.zen.startMass;
+  const targetMass = mode === 'campaign'
+    ? Number.isFinite(meta.targetMass)
+      ? meta.targetMass
+      : level.targetMass
+    : null;
+
+  const sim = new Simulation({
+    world: { infinite: true, sectorSize },
+    mode,
+    seed: meta.seed,
     config,
     allowAbsorption: true,
+    levelIndex: mode === 'campaign' ? meta.levelIndex : -1,
+    levelId: meta.levelId ?? level?.id ?? null,
+    enableAI: true,
+    originX,
+    originY,
+    referenceMass: startMass,
   });
 
-  sim.zen = {
-    initialPopulation: source.initialPopulation,
-    targetPopulation: source.targetPopulation,
-    minPopulation: source.minPopulation,
-    hardCap: source.hardCap,
-    initialRadiusMin: source.initialRadiusMin,
-    initialRadiusMax: source.initialRadiusMax,
-    spawnRadiusMin: source.spawnRadiusMin,
-    spawnRadiusMax: source.spawnRadiusMax,
-    dangerousSpawnRadiusMin: source.dangerousSpawnRadiusMin,
-    cleanupDistance: source.cleanupDistance,
-    spawnInterval: source.spawnInterval,
-    lowPopulationThreshold: source.lowPopulationThreshold,
-    lowPopulationMultiplier: source.lowPopulationMultiplier,
-    separation: source.separation,
-  };
-
+  const playerState = meta.player ?? {};
   const player = sim.addBody({
     kind: 'player',
     role: 'phosma',
-    x: source.worldWidth * 0.5,
-    y: source.worldHeight * 0.5,
-    vx: 0,
-    vy: 0,
-    mass: source.startMass,
+    x: Number.isFinite(playerState.x) ? playerState.x : 0,
+    y: Number.isFinite(playerState.y) ? playerState.y : 0,
+    vx: Number.isFinite(playerState.vx) ? playerState.vx : 0,
+    vy: Number.isFinite(playerState.vy) ? playerState.vy : 0,
+    mass: Number.isFinite(playerState.mass) && playerState.mass > 0
+      ? playerState.mass
+      : startMass,
     colorIndex: -1,
     seed: sim.rng(),
+    referenceMass: startMass,
   });
+  sim.startMass = startMass;
+  sim.targetMass = targetMass;
+  sim.time = Number.isFinite(meta.time) ? meta.time : 0;
+  sim.stats = {
+    ejections: Math.max(0, Number(meta.stats?.ejections) || 0),
+    ejectedMass: Math.max(0, Number(meta.stats?.ejectedMass) || 0),
+    npcEjections: Math.max(0, Number(meta.stats?.npcEjections) || 0),
+    absorbed: Math.max(0, Number(meta.stats?.absorbed) || 0),
+    absorbedMass: Math.max(0, Number(meta.stats?.absorbedMass) || 0),
+    respawns: Math.max(0, Number(meta.stats?.respawns) || 0),
+    time: sim.time,
+  };
+  sim.accumulator = 0;
+  sim.ejectionCooldown = 0;
+  sim.playerDefeated = false;
+  sim.finished = false;
+  sim.victory = false;
+  sim.setTimeScaleImmediate(
+    Number.isFinite(meta.timeScale) ? meta.timeScale : config.timeScale.default,
+  );
+  if (Number.isFinite(meta.targetTimeScale)) {
+    sim.setTimeScaleTarget(meta.targetTimeScale);
+  }
+  sim._lastPlayerPosition = { x: player.x, y: player.y };
 
-  sim.startMass = source.startMass;
-  sim.populateZenInitial(source.initialPopulation);
-  sim.setTimeScaleImmediate(config.timeScale.default);
+  sim.sectorManager = new SectorManager({
+    simulation: sim,
+    runSeed: sim.seed,
+    referenceMass: startMass,
+    config,
+    persistedRecords,
+    loadSector,
+    onEvict,
+  });
+  sim.sectorManager.update({
+    simDt: 0,
+    viewWidth: config.camera.baseWidth,
+    viewHeight: config.camera.baseHeight,
+  });
   return sim;
 }
 

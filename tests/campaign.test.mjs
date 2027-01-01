@@ -550,6 +550,17 @@ test('campaign speed presets cover slow, normal and accelerated flow and ease sm
   assert.ok(sim.timeScale >= 0.1 && sim.timeScale <= 2);
 });
 
+test('debug flow can exceed the normal 2x cap but stays bounded', () => {
+  const sim = createCampaignSimulation(0);
+  sim.setDebugTimeScale(7.5);
+  assert.equal(sim.timeScale, 7.5);
+  assert.equal(sim.targetTimeScale, 7.5);
+  sim.setDebugTimeScale(1000);
+  assert.equal(sim.targetTimeScale, GAME_CONFIG.timeScale.debugMax);
+  sim.setTimeScaleTarget(1000);
+  assert.equal(sim.targetTimeScale, 2, 'normal controls stay capped at 2x');
+});
+
 test('ambient menu scene is alive, non-interactive and deterministic', () => {
   const sim = createAmbientSimulation();
   assert.equal(sim.bodies.size, GAME_CONFIG.ambient.count);

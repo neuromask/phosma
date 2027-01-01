@@ -30,6 +30,7 @@ export class Game {
     this.sceneId = 0;
     this.activeLevelIndex = -1;
     this.zen = false;
+    this.debugMode = false;
 
     this.realTime = 0;
     this.afterglowTime = 0;
@@ -657,6 +658,11 @@ export class Game {
       return;
     }
 
+    if (action === 'debug') {
+      this._requestDebugMode();
+      return;
+    }
+
     if (action === 'pause') {
       if (this.state.phase === GamePhase.PLAYING) this.pauseGame();
       else if (this.state.phase === GamePhase.PAUSED) this.resumeGame();
@@ -685,9 +691,57 @@ export class Game {
     }
   }
 
+  _requestDebugMode() {
+    if (this.debugMode) return;
+    if (
+      this.state.phase !== GamePhase.PLAYING &&
+      this.state.phase !== GamePhase.PAUSED
+    ) {
+      return;
+    }
+    if (typeof window === 'undefined' || typeof window.prompt !== 'function') return;
+
+    const entered = window.prompt(this.t('debug.passwordPrompt'));
+    if (entered === null) return;
+    if (String(entered).trim() !== '0128') {
+      this.ui.showToast(this.t('debug.wrongPassword'));
+      return;
+    }
+
+    this.debugMode = true;
+    this.ui.setDebugMode(true);
+    this.ui.showToast(this.t('debug.enabled'));
+  }
+
+  _applyDebugValues(data = {}) {
+    if (!this.debugMode || !this.simulation?.player) return;
+    const simulation = this.simulation;
+    const mass = Number(data.mass);
+    const flow = Number(data.flow);
+    let applied = false;
+
+    if (Number.isFinite(mass) && mass > 0) {
+      simulation.player.setMass(mass);
+      applied = true;
+    }
+    if (Number.isFinite(flow) && flow > 0) {
+      simulation.setDebugTimeScale(flow);
+      applied = true;
+    }
+    if (!applied) {
+      this.ui.showToast(this.t('debug.invalid'));
+      return;
+    }
+    this._updateHud(0, true);
+  }
+
   handleAction(action, data = {}) {
     this.audio.unlock();
-    const silent = action === 'setting' || action === 'dismiss-tutorial';
+    const silent =
+      action === 'setting' ||
+      action === 'dismiss-tutorial' ||
+      action === 'debug' ||
+      action === 'debug-disable';
     if (!silent) this.audio.playUi();
 
     switch (action) {
@@ -759,6 +813,16 @@ export class Game {
         break;
       case 'toggle-telemetry':
         this.ui.toggleTelemetry();
+        break;
+      case 'debug':
+        this._applyDebugValues(data);
+        break;
+      case 'debug-disable':
+        if (this.debugMode) {
+          this.debugMode = false;
+          this.ui.setDebugMode(false);
+          this.ui.showToast(this.t('debug.disabled'));
+        }
         break;
       default:
         break;

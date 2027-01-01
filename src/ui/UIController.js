@@ -90,6 +90,8 @@ export class UIController {
     this.tutorialSceneId = null;
     this.tutorialTimer = null;
     this.toastTimer = null;
+    this.debugMode = false;
+    this._debugDirty = false;
     this.telemetryCollapsed =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -120,6 +122,11 @@ export class UIController {
     const clean = Math.abs(safe) < 0.05 ? 0 : safe;
     const text = this.fmt(clean, digits);
     return clean >= 0 ? `+${text}` : text;
+  }
+
+  _debugNumber(value, digits = 3) {
+    if (!Number.isFinite(value)) return '0';
+    return String(Number(value.toFixed(digits)));
   }
 
   /**
@@ -381,11 +388,19 @@ export class UIController {
       if (!target || target.disabled) return;
       const action = target.dataset.action;
       if (!action) return;
+      if (action === 'debug-apply') {
+        this._applyDebugInputs();
+        return;
+      }
       this.onAction(action, { ...target.dataset });
     });
 
     this.root.addEventListener('input', (event) => {
       const input = event.target;
+      if (input.matches?.('[data-debug]')) {
+        this._debugDirty = true;
+        return;
+      }
       if (!input.matches?.('[data-setting-range]')) return;
       const key = input.dataset.settingRange;
       const value = Number(input.value);
@@ -398,6 +413,13 @@ export class UIController {
         ?.querySelector('[data-setting-output]');
       if (output) output.textContent = `${percent}%`;
       this.onAction('setting', { key, value });
+    });
+
+    this.root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      if (!event.target.matches?.('[data-debug]')) return;
+      event.preventDefault();
+      this._applyDebugInputs();
     });
   }
 
@@ -586,8 +608,23 @@ export class UIController {
     const speedText = this.fmt(payload.timeScale ?? GAME_CONFIG.timeScale.default, 2);
     const collapsed = this.telemetryCollapsed;
     const muted = Boolean(this.state.settings.muted);
+    const debugPanel = this.debugMode
+      ? [
+          `    <section class="telemetry__debug" data-hud="debug" aria-label="${this.t('debug.title')}">`,
+          '      <header class="telemetry__debug-head">',
+          `        <span>${this.t('debug.title')}</span>`,
+          `        <span class="telemetry__debug-badge">${this.t('debug.badge')}</span>`,
+          `        <button type="button" class="telemetry__debug-close" data-action="debug-disable" aria-label="${this.t('debug.hide')}" title="${this.t('debug.hide')}">${ICONS.close}</button>`,
+          '      </header>',
+          `      <label class="telemetry__debug-field"><span>${this.t('debug.mass')}</span><input type="number" data-debug="mass" min="0.01" step="any" inputmode="decimal" autocomplete="off" value="${this._debugNumber(payload.mass ?? 0, 2)}" aria-label="${this.t('debug.mass')}"></label>`,
+          `      <label class="telemetry__debug-field"><span>${this.t('debug.flow')} ×</span><input type="number" data-debug="flow" min="0.01" step="0.1" max="${GAME_CONFIG.timeScale.debugMax}" inputmode="decimal" autocomplete="off" value="${this._debugNumber(payload.timeScale ?? GAME_CONFIG.timeScale.default, 2)}" aria-label="${this.t('debug.flow')}" title="${this.t('debug.flowHint', { max: GAME_CONFIG.timeScale.debugMax })}"></label>`,
+          `      <p class="telemetry__debug-note">${this.t('debug.flowHint', { max: GAME_CONFIG.timeScale.debugMax })}</p>`,
+          `      <button type="button" class="telemetry__debug-apply" data-action="debug-apply">${this.t('debug.apply')}</button>`,
+          '    </section>',
+        ].join('\n')
+      : '';
     return [
-      `<aside class="telemetry${collapsed ? ' is-collapsed' : ''}" data-telemetry aria-label="${this.t('telemetry.title')}">`,
+      `<aside class="telemetry${collapsed ? ' is-collapsed' : ''}${this.debugMode ? ' telemetry--debug' : ''}" data-telemetry aria-label="${this.t('telemetry.title')}">`,
       '  <span class="telemetry__scan" aria-hidden="true"></span>',
       '  <header class="telemetry__head">',
       `    <button type="button" class="telemetry__toggle" data-action="toggle-telemetry" aria-expanded="${!collapsed}" aria-label="${this.t(collapsed ? 'telemetry.expand' : 'telemetry.collapse')}">${ICONS.chevron}</button>`,
@@ -653,6 +690,7 @@ export class UIController {
       `      <div class="telemetry__row"><span class="telemetry__label">${this.t('telemetry.sector')}</span><span class="telemetry__readout"><b data-tm="sector" aria-label="${this.t('telemetry.sectorAria', { x: payload.sectorX ?? 0, y: payload.sectorY ?? 0, percent: Math.round(sectorDensity * 100) })}">${sectorLabel}</b></span></div>`,
       `      <div class="telemetry__bar telemetry__bar--sector" aria-hidden="true" title="${this.t('telemetry.sectorBar')}"><span class="telemetry__bar-fill" data-tm="sector-bar" style="transform: scaleX(${sectorDensity.toFixed(4)})"></span></div>`,
       '    </div>',
+      debugPanel,
       '    <footer class="telemetry__foot">',
       `      <span class="telemetry__foot-item"><span>${this.t('telemetry.time')}</span><b data-tm="time">${this.i18n.formatTime(payload.gameTime ?? 0)}</b></span>`,
       `      <span class="telemetry__foot-item"><span>${this.t('telemetry.flow')}</span><b data-tm="flow">${this.fmt(payload.timeScale ?? GAME_CONFIG.timeScale.default, 2)}×</b></span>`,
@@ -919,6 +957,7 @@ export class UIController {
 
   _renderBase() {
     const phase = this.phase;
+    this._debugDirty = false;
     const showScreens = phase === GamePhase.MENU || phase === GamePhase.LEVEL_SELECT;
     this.screenLayer.hidden = !showScreens;
     this.hudLayer.hidden = !(phase === GamePhase.PLAYING || phase === GamePhase.PAUSED);
@@ -1060,6 +1099,25 @@ export class UIController {
     if (!this.telemetryCollapsed) this._drawTelemetryMap(this.payload);
   }
 
+  setDebugMode(enabled) {
+    this.debugMode = Boolean(enabled);
+    this._debugDirty = false;
+    if (this.debugMode) this.telemetryCollapsed = false;
+    if (
+      this.phase === GamePhase.PLAYING ||
+      this.phase === GamePhase.PAUSED
+    ) {
+      this._renderBase();
+    }
+  }
+
+  _applyDebugInputs() {
+    const mass = this.hudLayer.querySelector('[data-debug="mass"]')?.value ?? '';
+    const flow = this.hudLayer.querySelector('[data-debug="flow"]')?.value ?? '';
+    this._debugDirty = false;
+    this.onAction('debug', { mass, flow });
+  }
+
   updateHud(model) {
     if (this.hudLayer.hidden) return;
     this.payload = model;
@@ -1097,6 +1155,18 @@ export class UIController {
     const faster = this.hudLayer.querySelector('[data-hud="faster"]');
     if (slower) slower.disabled = !model.canSlow;
     if (faster) faster.disabled = !model.canFast;
+
+    if (this.debugMode && !this._debugDirty) {
+      const massInput = this.hudLayer.querySelector('[data-debug="mass"]');
+      const flowInput = this.hudLayer.querySelector('[data-debug="flow"]');
+      if (massInput) massInput.value = this._debugNumber(model.mass ?? 0, 2);
+      if (flowInput) {
+        flowInput.value = this._debugNumber(
+          model.timeScale ?? GAME_CONFIG.timeScale.default,
+          2,
+        );
+      }
+    }
 
     const telemetryPanel = this.hudLayer.querySelector('.telemetry');
     if (!telemetryPanel) return;

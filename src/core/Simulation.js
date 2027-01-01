@@ -229,6 +229,20 @@ export class Simulation {
     this.timeScale = this.targetTimeScale;
   }
 
+  /**
+   * Debug-panel override. Normal controls remain capped at timeScale.max;
+   * this entry point additionally allows the configured debug ceiling so the
+   * player can inspect very fast flows and huge masses while testing.
+   */
+  setDebugTimeScale(value) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) return this.targetTimeScale;
+    const debugMax = this.config.timeScale.debugMax ?? this.config.timeScale.max;
+    this.targetTimeScale = Math.min(debugMax, Math.max(0.01, parsed));
+    this.timeScale = this.targetTimeScale;
+    return this.targetTimeScale;
+  }
+
   /** Step to the next configured preset in the requested direction. */
   changeTimeScale(direction) {
     const presets = this.config.timeScale.presets;
@@ -296,12 +310,20 @@ export class Simulation {
       }
     }
 
-    this.accumulator += delta * this.timeScale;
     const fixedStep = physics.fixedStep;
+    const requestedSteps = Math.ceil((delta * this.timeScale) / fixedStep);
+    const maxSubSteps =
+      this.timeScale > this.config.timeScale.max + 1e-6
+        ? Math.min(
+            this.config.timeScale.debugMaxSubSteps ?? physics.maxSubStepsPerFrame,
+            Math.max(physics.maxSubStepsPerFrame, requestedSteps),
+          )
+        : physics.maxSubStepsPerFrame;
+    this.accumulator += delta * this.timeScale;
     let steps = 0;
     while (
       this.accumulator >= fixedStep &&
-      steps < physics.maxSubStepsPerFrame &&
+      steps < maxSubSteps &&
       !this.finished &&
       !this.playerDefeated
     ) {
@@ -311,7 +333,7 @@ export class Simulation {
     }
 
     // Drop a backlog instead of trying to catch up after a long stall.
-    if (steps >= physics.maxSubStepsPerFrame) {
+    if (steps >= maxSubSteps) {
       this.accumulator = Math.min(this.accumulator, fixedStep * 2);
     }
   }

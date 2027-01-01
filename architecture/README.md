@@ -22,7 +22,7 @@ npm test
 npm run test:browser
 ```
 
-`npm test` runs 38 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`.
+`npm test` runs 39 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`.
 
 ## Architecture at a glance
 
@@ -284,7 +284,7 @@ The ambient menu scene remains an authored, finite, non-interactive field behind
 
 Current checks:
 
-- 38 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
+- 39 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, debug-flow override, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
 - A hardware-GPU probe at mass 200 on a 1920×1080 viewport showed that the actual cliff was simulation scope, not the planet shader: the old viewport-driven logic promoted 25 sectors to full physics. Capping the active bubble by the player's physical radius reduced resident bodies from about 4,600 to about 2,400 and active sectors from 25 to 9; an uncapped 2×-flow stress run rose from roughly 48 fps to roughly 776 fps on an RTX 5080.
 - At mass 17,000 in a 1440×900 view, the old fixed near ring left only a small 5×5 square of detailed planets. The view-following render ring now loads 13×13 sectors (169 sectors, about 17,000 bodies, ~6,600 visible) while the active physics bubble stays at 9 sectors. Every visible planet above the sub-pixel threshold is a full shader mesh (about 3,300 meshes, zero planet sprites); a 3-second run measured about 117 fps on an RTX 5080 and about 100 fps on the integrated AMD Radeon.
 - browser smoke: described at the top of this file. It uses the production `dist/` build and Chrome/Edge; headless software WebGL is sufficient for correctness checks, not a hardware benchmark.

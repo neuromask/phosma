@@ -199,6 +199,7 @@ async function boot() {
           targetMass: simulation?.targetMass ?? null,
           timeScale: simulation?.timeScale ?? null,
           targetTimeScale: simulation?.targetTimeScale ?? null,
+          debugMode: game.debugMode,
           time: simulation?.time ?? 0,
           stats: simulation ? { ...simulation.stats } : null,
           settings: { ...state.settings },

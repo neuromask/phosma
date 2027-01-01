@@ -219,6 +219,10 @@ export const GAME_CONFIG = Object.freeze({
     min: 0.1,
     max: 2.0,
     default: 1.0,
+    // Debug-mode overrides. They are only reachable after unlocking the
+    // debug panel, so the normal Q/E and +/- controls stay capped at 2x.
+    debugMax: 20.0,
+    debugMaxSubSteps: 40,
     presets: [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0],
     smoothingRate: 4.5,
   },

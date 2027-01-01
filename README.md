@@ -115,7 +115,7 @@ PHOSMA is built on **PixiJS 8** and **WebGL 2** with custom GLSL shaders for its
 
 The [architecture docs](architecture/README.md) cover the deterministic sector grammar, streaming lifecycle, render/physics LOD, floating origin, mass hierarchy, ecology, regeneration and persistence. In short:
 
-- **38** deterministic unit tests cover physics, sector generation, scale, streaming, persistence, camera, Zen, localization, UI state, absorption-feedback gating, the wide-viewport physics-bubble regression and full-screen planet streaming at mass 17,000;
+- **39** deterministic unit tests cover physics, sector generation, scale, streaming, persistence, camera, Zen, localization, UI state, absorption-feedback gating, debug-flow override, the wide-viewport physics-bubble regression and full-screen planet streaming at mass 17,000;
 - a browser smoke test covers menu, campaign, ejection, pause/settings, EN/RU switching, save → reload → continue, victory continuation, Zen respawn and mobile touch;
 - source: [github.com/neuromask/phosma](https://github.com/neuromask/phosma);
 - play: [neuromask.github.io/phosma](https://neuromask.github.io/phosma/).

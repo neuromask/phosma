@@ -145,9 +145,16 @@ export class Controls {
       event.target && event.target.nodeType === 1
         ? event.target.closest('button, input, select, textarea, a, [role="button"]')
         : null;
+    const textEntry = Boolean(
+      event.target?.matches?.('input, textarea, select, [contenteditable="true"]'),
+    );
 
     // Let focused controls handle Space/Enter/R-type shortcuts themselves.
-    if (target && event.code !== 'Escape') return;
+    // PageDown is the hidden debug entry point and still works when a game
+    // button has focus, but never while typing into a field.
+    if (target && event.code !== 'Escape') {
+      if (event.code !== 'PageDown' || textEntry) return;
+    }
     if (event.repeat) return;
 
     let action = null;
@@ -168,12 +175,15 @@ export class Controls {
       case 'Escape':
         action = 'escape';
         break;
+      case 'PageDown':
+        action = 'debug';
+        break;
       default:
         return;
     }
 
     this.onGesture?.();
-    if (event.code === 'Space') event.preventDefault();
+    if (event.code === 'Space' || event.code === 'PageDown') event.preventDefault();
     this.onKey?.(action, event);
   }
 

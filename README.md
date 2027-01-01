@@ -14,7 +14,7 @@
 <br>
 
 <a href="https://neuromask.github.io/phosma/">
-  <img src="artifacts/menu.png" alt="PHOSMA — главное меню" width="100%">
+  <img src="artifacts/menu-ru.png" alt="PHOSMA — главное меню" width="100%">
 </a>
 <p align="center"><sub>Один клик до игры — настройки и прогресс сохраняются прямо в браузере.</sub></p>
 

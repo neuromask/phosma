@@ -38,9 +38,11 @@ export const GAME_CONFIG = Object.freeze({
       ordinary: 0.007,
       ejected: 1.1,
     },
-    // The player's speed limit rises smoothly with mass:
-    // limit(M) = speedLimits.player * max(1, M / M0)^playerSpeedScaleExponent.
-    playerSpeedScaleExponent: 0.18,
+    // Authored level drift ranges are scaled at spawn so passive organisms
+    // open calmly. Positions, populations, masses and tier ratios stay intact.
+    initialDriftScale: 0.35,
+    // Physical speed ceilings are constant. Growth changes the mass available
+    // for ejection, not the ceiling and never the current velocity.
     softBounds: {
       margin: 300,
       strength: 46,
@@ -57,13 +59,15 @@ export const GAME_CONFIG = Object.freeze({
     cooldown: 0.36,
     // q(M) = min(q0 * (M / M0)^massExponent, maxFraction * M), where
     // q0 = referenceMass * baseFraction. At the starting mass this is 0.15
-    // mass and 6.75 u/s of recoil; absolute impulse rises with growth.
+    // mass and 2.25 u/s of recoil. Absolute pulse mass rises with growth,
+    // but the player always pays mass for momentum: larger cells can make
+    // more substantial manoeuvres from their reserve, never gain free speed.
     baseFraction: 0.0075,
     massExponent: 1.15,
     maxFraction: 0.02,
     minMass: 0.1,
     minPlayerMass: 4.5,
-    relativeSpeed: 900,
+    relativeSpeed: 300,
     maxEjectedParticles: 72,
   },
 
@@ -81,9 +85,9 @@ export const GAME_CONFIG = Object.freeze({
 
   timeScale: {
     min: 0.1,
-    max: 1.0,
+    max: 2.0,
     default: 0.5,
-    presets: [0.1, 0.25, 0.5, 0.75, 1.0],
+    presets: [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0],
     smoothingRate: 4.5,
   },
 

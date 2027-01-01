@@ -1,4 +1,4 @@
-import{K as e,dt as t,f as n,i as r,o as i,ot as a,r as o,x}from"./index-B_H-7Ohp.js";var c={name:`local-uniform-bit`,vertex:{header:`
+import{K as e,dt as t,f as n,i as r,o as i,ot as a,r as o,x}from"./index-Div5Pv_z.js";var c={name:`local-uniform-bit`,vertex:{header:`
 
             struct LocalUniforms {
                 uTransformMatrix:mat3x3<f32>,

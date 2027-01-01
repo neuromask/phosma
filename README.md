@@ -30,7 +30,7 @@ Eject mass to move, absorb those smaller than you and keep your distance from th
 
 - 🫧 **Living food, not empty dots.** Every world is packed with shoals of microspheres, small cells, medium hosts, large wanderers, huge leviathans and true giants. The first screen already holds 28–34 neighbours, and most of them are edible from the very first seconds.
 - ⚖️ **Physics you can see.** Mass is area; radius grows with the square root of mass, and absorption transfers momentum. A giant 80–200× heavier than your starting cell is genuinely enormous — no sprite-swapping tricks.
-- 🚀 **Movement is earned.** A small cell accelerates slowly and pays dearly for every pulse. As you grow, so do the mass per ejection, the kick and the speed ceiling, while inertia lets you coast for a long time. Growth never gives you free velocity.
+- 🚀 **Movement is earned.** A small cell accelerates slowly and pays dearly for every pulse. As you grow, so do the mass per ejection and the absolute kick, while inertia lets you coast for a long time. Growth never gives free velocity — or a higher speed ceiling.
 - 🧭 **Progress you can taste.** First come microspheres and small cells; then medium, large, huge and finally giants. Each chapter's goal is not merely “get bigger” — it is reaching a new link in the food chain.
 - 🛰 **A cockpit without clutter.** The top-right telemetry panel shows speed, mass, distance to the world edge and a live sector map. It folds away with one arrow and never covers the action.
 - 🎧 **A cosmos that sounds alive.** Quiet procedural ambience, absorption chimes, pentatonic ejection droplets and dedicated themes for growth, victory and return. Everything is generated in the browser — no audio files.
@@ -58,7 +58,7 @@ Eject mass to move, absorb those smaller than you and keep your distance from th
 | Action | Control |
 |---|---|
 | Move | Point at a spot and hold — ejected mass flies toward it while you recoil the opposite way |
-| Change time flow | `Q` / `E` or the `−` / `+` buttons in telemetry |
+| Change time flow | `Q` / `E` or the `−` / `+` buttons in telemetry (slow `0.1×` to accelerated `2.0×`) |
 | Pause | `Space` or the pause button |
 | Collapse / expand telemetry | Arrow in the top-right panel header |
 | Change thrust direction | Settings → Normal / Inverted |
@@ -106,8 +106,8 @@ PHOSMA is built on **PixiJS 8** and **WebGL 2** with custom GLSL shaders for its
 
 The [architecture docs](architecture/README.md) cover the physics formulas, world structure, mass classes, ecosystem generation, camera parameters and verification reports. In short:
 
-- **29** deterministic unit tests;
-- a deterministic autopilot completes all three campaign chapters;
+- **32** deterministic unit tests;
+- a deterministic movement probe measures recoil, coasting, drift and mass cost per journey;
 - a browser smoke test covers desktop and mobile;
 - source: [github.com/neuromask/phosma](https://github.com/neuromask/phosma);
 - play: [neuromask.github.io/phosma](https://neuromask.github.io/phosma/).

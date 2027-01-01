@@ -113,8 +113,9 @@ test('inverted controls reverse the ejected direction', () => {
   assert.ok(player.vx > 0, 'player recoils toward the pointer');
 });
 
-test('a three-second hold ejects gently and releasing stops immediately', () => {
+test('a three-second hold at normal flow ejects gently and releasing stops immediately', () => {
   const sim = makeSim();
+  sim.setTimeScaleImmediate(1);
   const player = sim.addBody({ kind: 'player', x: 4000, y: 4000, mass: 20 });
   const aimX = player.x + 100;
   const aimY = player.y;
@@ -138,13 +139,28 @@ test('a three-second hold ejects gently and releasing stops immediately', () => 
   assert.equal(sim.ejectionCooldown, 0, 'cooldown continues while released');
 });
 
-test('ejection mass and speed limit scale smoothly with player mass', () => {
+test('time scaling advances ejection cooldown with the simulation clock', () => {
+  for (const timeScale of [0.5, 1, 2]) {
+    const sim = makeSim();
+    sim.setTimeScaleImmediate(timeScale);
+    sim.ejectionCooldown = 1;
+    sim.update(0.04, null);
+    assertClose(
+      assert,
+      sim.ejectionCooldown,
+      1 - 0.04 * timeScale,
+      1e-9,
+      `cooldown at ${timeScale}x`,
+    );
+  }
+});
+
+test('ejection mass rises with growth while the speed ceiling stays physical', () => {
   const ejection = GAME_CONFIG.ejection;
   const physics = GAME_CONFIG.physics;
   const M0 = 20;
   let previousMass = 0;
   let previousImpulse = 0;
-  let previousLimit = 0;
 
   for (const ratio of [1, 4, 16, 100, 200]) {
     const mass = M0 * ratio;
@@ -166,18 +182,11 @@ test('ejection mass and speed limit scale smoothly with player mass', () => {
     assert.ok(fraction <= ejection.maxFraction + 1e-12, 'ejection percentage cap');
 
     const limit = playerSpeedLimitFor({ kind: 'player', mass }, M0, physics);
-    assertClose(
-      assert,
-      limit,
-      physics.speedLimits.player * Math.pow(ratio, physics.playerSpeedScaleExponent),
-      1e-9,
-      `speed limit at ${ratio}x`,
-    );
-    assert.ok(limit > previousLimit, 'speed ceiling rises with mass');
-    previousLimit = limit;
+    assert.equal(limit, physics.speedLimits.player, `speed limit at ${ratio}x is constant`);
   }
 
-  // Growth changes only the allowed ceiling; it never injects velocity.
+  // Growth changes the mass reserve; it never injects velocity or raises
+  // the physical ceiling.
   const sim = makeSim({ config: structuredClone(GAME_CONFIG) });
   const player = sim.addBody({
     kind: 'player',
@@ -194,9 +203,9 @@ test('ejection mass and speed limit scale smoothly with player mass', () => {
 
   player.vx = 1000;
   sim.step(1 / 120);
-  const scaledLimit = playerSpeedLimitFor(player, M0, physics);
-  assert.ok(player.vx <= scaledLimit + 1e-9, 'the forces enforce the mass-scaled ceiling');
-  assert.ok(scaledLimit > physics.speedLimits.player, 'large organisms have a higher ceiling');
+  const physicalLimit = playerSpeedLimitFor(player, M0, physics);
+  assert.ok(player.vx <= physicalLimit + 1e-9, 'the forces enforce the physical ceiling');
+  assert.equal(physicalLimit, physics.speedLimits.player, 'large organisms keep the same ceiling');
   assert.ok(Math.log(2) / physics.drag.player > 60, 'player inertia half-life exceeds one minute');
   assert.ok(Math.log(2) / physics.drag.ordinary > 60, 'ordinary inertia half-life exceeds one minute');
 });
@@ -427,6 +436,33 @@ test('smaller player can reabsorb ejected mass', () => {
   for (let i = 0; i < 500 && particle.active; i += 1) sim.step(1 / 120);
   assert.equal(particle.active, false, 'ejected droplet is absorbed');
   assertClose(assert, player.mass, massBefore, 1e-8, 'all ejected mass returns');
+});
+
+test('ejected droplets can feed ordinary organisms', () => {
+  const sim = makeSim();
+  const player = sim.addBody({ kind: 'player', x: 4000, y: 4000, mass: 20 });
+  const feeder = sim.addBody({
+    kind: 'ordinary',
+    x: 4600,
+    y: 4000,
+    vx: 0,
+    vy: 0,
+    mass: 5,
+  });
+  const particle = sim.ejectToward(feeder.x, feeder.y);
+  assert.ok(particle);
+  assert.ok(particle.mass > 0 && particle.radius > 0, 'the droplet is a physical body');
+  const feederMassBefore = feeder.mass;
+  const dropletMass = particle.mass;
+  for (let i = 0; i < 3000 && particle.active; i += 1) sim.step(1 / 120);
+  assert.equal(particle.active, false, 'the ordinary organism absorbs the droplet');
+  assertClose(
+    assert,
+    feeder.mass,
+    feederMassBefore + dropletMass,
+    1e-6,
+    'absorbed droplet contributes to the feeder growth',
+  );
 });
 
 test('soft collision between equal bodies is gentle and momentum-safe', () => {

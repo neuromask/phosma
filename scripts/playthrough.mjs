@@ -14,12 +14,15 @@ const THRESHOLD = GAME_CONFIG.physics.absorption.radiusAdvantage;
 function nearestThreat(sim, player) {
   let nearest = null;
   let distance = Infinity;
+  let nearestGap = Infinity;
   const dangerRadius = player.radius * (1 + THRESHOLD);
   for (const body of sim.bodies.values()) {
     if (!body.active || body.isPlayer || body.kind === 'ejected') continue;
-    if (body.radius < dangerRadius || body.isLinked) continue;
+    if (body.radius < dangerRadius) continue;
     const d = Math.hypot(body.x - player.x, body.y - player.y);
-    if (d < distance) {
+    const gap = d - body.radius - player.radius;
+    if (gap < nearestGap) {
+      nearestGap = gap;
       distance = d;
       nearest = body;
     }
@@ -74,18 +77,15 @@ function aimFor(sim, player, target, dt) {
 
   const threat = nearestThreat(sim, player);
   const threatBody = threat.body;
-  // Measure clearance from the threat's surface, not its centre: a giant's
-  // radius is hundreds of units and an old fixed 680 u centre distance would
-  // trigger evasion only after its edge was already on top of the player.
   const threatGap = threatBody
     ? Math.hypot(threatBody.x - player.x, threatBody.y - player.y) -
       threatBody.radius -
       player.radius
     : Infinity;
-  const evadeGap = 110 + (threatBody?.radius ?? 0) * 0.35;
+  const evadeGap = 150 + (threatBody?.radius ?? 0) * 0.55;
 
   if (threatBody && threatGap < evadeGap) {
-    // Run directly away from the nearest larger organism. A slight sideways
+    // Run directly away from the largest nearby threat. A slight sideways
     // component helps slip past bodies that drift on a similar line.
     const ax = player.x - threatBody.x;
     const ay = player.y - threatBody.y;
@@ -96,7 +96,12 @@ function aimFor(sim, player, target, dt) {
     const dx = ax / ad + tangentX * swell * 0.22;
     const dy = ay / ad + tangentY * swell * 0.22;
     const len = Math.hypot(dx, dy) || 1;
-    const escapeSpeed = Math.min(92, 48 + Math.max(0, evadeGap - threatGap) * 0.11);
+    // Slow drift means evasive thrust should be proportionate, not a panic
+    // burn: outrun the threat's own drift with a small margin.
+    const escapeSpeed = Math.min(
+      32,
+      Math.max(12, Math.hypot(threatBody.vx, threatBody.vy) + 10),
+    );
     desiredVx = (dx / len) * escapeSpeed;
     desiredVy = (dy / len) * escapeSpeed;
     wantThrust = true;
@@ -110,13 +115,15 @@ function aimFor(sim, player, target, dt) {
     const toY = target.y - player.y;
     const distance = Math.max(1, Math.hypot(toX, toY));
     const contactBand = (player.radius + target.radius) * 0.62;
-    const closing = Math.min(82, Math.max(4, (distance - contactBand) * 1.35));
+    // A closing burst is priced in ejected mass, so approach calmly. A nearby
+    // meal should not cost a full-speed burn.
+    const closing = Math.min(22, Math.max(2.5, (distance - contactBand) * 0.55));
     desiredVx = target.vx + (toX / distance) * closing;
     desiredVy = target.vy + (toY / distance) * closing;
     const desiredLength = Math.hypot(desiredVx, desiredVy);
-    if (desiredLength > 94) {
-      desiredVx = (desiredVx / desiredLength) * 94;
-      desiredVy = (desiredVy / desiredLength) * 94;
+    if (desiredLength > 34) {
+      desiredVx = (desiredVx / desiredLength) * 34;
+      desiredVy = (desiredVy / desiredLength) * 34;
     }
     wantThrust = true;
   } else {
@@ -124,8 +131,8 @@ function aimFor(sim, player, target, dt) {
     const cx = sim.world.width * 0.5 - player.x;
     const cy = sim.world.height * 0.5 - player.y;
     const len = Math.max(1, Math.hypot(cx, cy));
-    desiredVx = (cx / len) * 46;
-    desiredVy = (cy / len) * 46;
+    desiredVx = (cx / len) * 16;
+    desiredVy = (cy / len) * 16;
     wantThrust = true;
   }
 
@@ -133,9 +140,12 @@ function aimFor(sim, player, target, dt) {
   const errorX = desiredVx - player.vx;
   const errorY = desiredVy - player.vy;
   const errorLength = Math.hypot(errorX, errorY);
-  // Deadband avoids wasting mass on tiny corrections: one pulse changes the
-  // velocity by roughly six to seven u/s, so smaller errors are left to coast.
-  if (errorLength < 15 || !wantThrust) {
+  // Deadband avoids wasting mass on tiny corrections. Derive it from the
+  // starter pulse so the pilot stays meaningful if movement is rebalanced.
+  const pulseRecoil =
+    GAME_CONFIG.ejection.baseFraction * GAME_CONFIG.ejection.relativeSpeed;
+  const deadband = Math.max(2.2, pulseRecoil * 2);
+  if (errorLength < deadband || !wantThrust) {
     return { engaged: false, aimX: player.x + 200, aimY: player.y, invertAim: false };
   }
 
@@ -151,10 +161,20 @@ function aimFor(sim, player, target, dt) {
   };
 }
 
-export function flyLevel(levelIndex, { maxSimSeconds = 1200, quiet = false, trace = false } = {}) {
-  const sim = createCampaignSimulation(levelIndex);
-  // The pilot uses the legitimate fastest available flow setting.
-  sim.setTimeScaleImmediate(1.0);
+export function flyLevel(
+  levelIndex,
+  {
+    maxSimSeconds = 1200,
+    quiet = false,
+    trace = false,
+    timeScale = GAME_CONFIG.timeScale.max,
+    config = GAME_CONFIG,
+  } = {},
+) {
+  const sim = createCampaignSimulation(levelIndex, { config });
+  // The pilot uses the legitimate fastest available flow setting, which is
+  // the accelerated control used for long inertial waits.
+  sim.setTimeScaleImmediate(timeScale);
   const dt = 1 / 60;
   const maxFrames = Math.ceil(maxSimSeconds / dt);
   let target = null;
@@ -170,15 +190,26 @@ export function flyLevel(levelIndex, { maxSimSeconds = 1200, quiet = false, trac
     peakMass = Math.max(peakMass, player.mass);
 
     if (player.absorbingVictimIds.length > 0) {
-      sim.update(dt, { engaged: false, aimX: player.x, aimY: player.y, invertAim: false });
+      // A meal should not pin a calm pilot in place when a larger body is
+      // already inside its evasion margin; the player can eject mid-bond.
+      const danger = nearestThreat(sim, player);
+      const gap = danger.body
+        ? danger.distance - danger.body.radius - player.radius
+        : Infinity;
+      const evadeGap = 150 + (danger.body?.radius ?? 0) * 0.55;
+      const input =
+        danger.body && gap < evadeGap
+          ? aimFor(sim, player, null, dt)
+          : { engaged: false, aimX: player.x, aimY: player.y, invertAim: false };
+      sim.update(dt, input);
     } else {
       targetAge -= dt;
       if (!target || !target.active || targetAge <= 0 || target.isLinked) {
         target = chooseTarget(sim, player);
-        // Keep a locked target for a few seconds: re-scoring every 1.2 s
-        // made the pilot trim velocity constantly and waste fuel on large
-        // stage-scale approaches.
-        targetAge = 2.8;
+        // Calm, mass-priced approaches take longer than the old fast flights.
+        // Re-scoring every few seconds made the pilot abandon a meal mid-course
+        // and burn fuel changing direction.
+        targetAge = 12;
       }
       const input = aimFor(sim, player, target, dt);
       sim.update(dt, input);

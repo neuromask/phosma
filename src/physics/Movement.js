@@ -1,7 +1,7 @@
 /**
- * Mass-dependent movement rules shared by ejection, speed limits and HUD
- * readouts. These functions only return numbers; momentum transfer itself
- * stays in Simulation/Physics so every pulse conserves momentum exactly.
+ * Movement rules shared by ejection, speed limits and HUD readouts. These
+ * functions only return numbers; momentum transfer itself stays in
+ * Simulation/Physics so every pulse conserves momentum exactly.
  */
 
 export function ejectionMassFor(mass, referenceMass, ejection) {
@@ -16,11 +16,8 @@ export function ejectionMassFor(mass, referenceMass, ejection) {
   return Math.min(ejection.maxFraction * mass, Math.max(ejection.minMass, desired));
 }
 
-export function playerSpeedLimitFor(body, referenceMass, physicsConfig) {
-  const base = physicsConfig.speedLimits[body.kind] ?? physicsConfig.speedLimits.ordinary;
-  if (body.kind !== 'player' || !(referenceMass > 0)) return base;
-  const exponent = physicsConfig.playerSpeedScaleExponent ?? 0;
-  // Never shrink below the base limit; above it the ceiling grows smoothly
-  // with mass. Existing velocity is never increased when the ceiling grows.
-  return base * Math.pow(Math.max(1, body.mass / referenceMass), exponent);
+export function playerSpeedLimitFor(body, _referenceMass, physicsConfig) {
+  // The ceiling belongs to the body type, not its mass. Growth buys more
+  // ejectable reserve; it never buys a higher speed limit or free velocity.
+  return physicsConfig.speedLimits[body.kind] ?? physicsConfig.speedLimits.ordinary;
 }

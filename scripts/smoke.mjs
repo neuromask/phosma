@@ -435,6 +435,10 @@ async function desktopJourney(page) {
   assert.equal((await snap(page)).targetTimeScale, 0.75);
   await page.locator('[data-hud="slower"]').click();
   assert.equal((await snap(page)).targetTimeScale, 0.5);
+  for (let i = 0; i < 4; i += 1) await page.locator('[data-hud="faster"]').click();
+  assert.equal((await snap(page)).targetTimeScale, 2, 'accelerated flow is reachable');
+  for (let i = 0; i < 4; i += 1) await page.locator('[data-hud="slower"]').click();
+  assert.equal((await snap(page)).targetTimeScale, 0.5);
 
   // Approach a far boundary to verify and document the living galactic rim.
   await page.evaluate(() => {

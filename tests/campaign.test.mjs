@@ -109,6 +109,29 @@ test('three hand-authored campaign levels have the intended dense populations', 
   }
 });
 
+test('the player opens at rest and passive organisms start with a calm drift', () => {
+  const scale = GAME_CONFIG.physics.initialDriftScale;
+  for (let index = 0; index < 3; index += 1) {
+    const level = CAMPAIGN_LEVELS[index];
+    const sim = createCampaignSimulation(index);
+    const player = sim.player;
+    assert.equal(player.vx, 0, `level ${index + 1} player vx`);
+    assert.equal(player.vy, 0, `level ${index + 1} player vy`);
+
+    const ordinary = [...sim.bodies.values()].filter((body) => body.kind === 'ordinary');
+    const speeds = ordinary.map((body) => Math.hypot(body.vx, body.vy));
+    const authoredMax = Math.max(
+      ...level.zones.flatMap((zone) => zone.members.map((member) => member.speeds[1])),
+    );
+    assert.ok(
+      Math.max(...speeds) <= authoredMax * scale + 1e-9,
+      `level ${index + 1} respects the initial drift scale`,
+    );
+    const mean = speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length;
+    assert.ok(mean >= 4 && mean <= 9, `level ${index + 1} starts calm (mean ${mean.toFixed(2)})`);
+  }
+});
+
 test('camera growth is tied to radius and produces the intended wider views', () => {
   const camera = new Camera2D();
   camera.setViewport(1440, 900);
@@ -184,20 +207,22 @@ test('campaign layouts are deterministic for a given level seed', () => {
   assert.deepEqual(snapshot(first), snapshot(second));
 });
 
-test('campaign speed presets stay in the 0.1x to 1.0x range and ease smoothly', () => {
+test('campaign speed presets cover slow, normal and accelerated flow and ease smoothly', () => {
   const sim = createCampaignSimulation(0);
   const seen = [sim.targetTimeScale];
   for (let i = 0; i < 3; i += 1) seen.push(sim.changeTimeScale(1));
-  assert.deepEqual(seen, [0.5, 0.75, 1, 1]);
+  assert.deepEqual(seen, [0.5, 0.75, 1, 1.5]);
   assert.equal(sim.timeScale, 0.5, 'target changes are not instant');
   sim.update(1 / 30, null);
-  assert.ok(sim.timeScale > 0.5 && sim.timeScale < 1, 'time scale eases toward target');
+  assert.ok(sim.timeScale > 0.5 && sim.timeScale < 1.5, 'time scale eases toward target');
+  sim.changeTimeScale(1);
+  assert.equal(sim.targetTimeScale, 2, 'accelerated flow is available');
   sim.changeTimeScale(-1);
-  assert.equal(sim.targetTimeScale, 0.75);
+  assert.equal(sim.targetTimeScale, 1.5);
   for (let i = 0; i < 10; i += 1) sim.changeTimeScale(-1);
   assert.equal(sim.targetTimeScale, 0.1);
   sim.update(1 / 30, null);
-  assert.ok(sim.timeScale >= 0.1 && sim.timeScale <= 1);
+  assert.ok(sim.timeScale >= 0.1 && sim.timeScale <= 2);
 });
 
 test('Zen opens with a bounded population and hard population cap', () => {

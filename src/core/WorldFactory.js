@@ -124,6 +124,7 @@ function populateZones(sim, level, { player, safeRadius = 0, separation = 22 } =
   const rng = sim.rng;
   const density = sim.config.physics.density;
   const threshold = sim.config.physics.absorption.radiusAdvantage;
+  const driftScale = sim.config.physics.initialDriftScale ?? 1;
   const tiers = sim.config.massTiers;
   const startMass = level.player.mass;
   const startX = level.player.position[0] * sim.world.width;
@@ -180,7 +181,7 @@ function populateZones(sim, level, { player, safeRadius = 0, separation = 22 } =
           if (overlaps) continue;
 
           const heading = rng() * TAU;
-          const speed = randomRange(rng, member.speeds[0], member.speeds[1]);
+          const speed = randomRange(rng, member.speeds[0], member.speeds[1]) * driftScale;
           const body = sim.addBody({
             kind: 'ordinary',
             role: member.role ?? ZONE_ROLES[member.tier] ?? 'wanderer',

@@ -168,9 +168,9 @@ export class Simulation {
   }
 
   /**
-   * Advance the simulation by real time. Input cadence, cooldown and the
-   * time-scale easing run on real seconds; the physics accumulator uses eased
-   * simulation seconds and a fixed 1/120 s step.
+   * Advance the simulation by real time. Input is sampled on real frames and
+   * the time-scale easing runs on real seconds; cooldown, physics and all
+   * movement advance on eased simulation seconds through fixed 1/120 s steps.
    */
   update(realDelta, input = null) {
     if (this.finished || this.playerDefeated) return;
@@ -184,7 +184,7 @@ export class Simulation {
       this.timeScale = this.targetTimeScale;
     }
 
-    this.ejectionCooldown = Math.max(0, this.ejectionCooldown - delta);
+    this.ejectionCooldown = Math.max(0, this.ejectionCooldown - delta * this.timeScale);
 
     if (input?.engaged && this.ejectionCooldown <= 0) {
       const player = this.player;
@@ -620,7 +620,8 @@ export class Simulation {
       if (overlaps) continue;
 
       const direction = this.rng() * TAU;
-      const speed = randomRange(this.rng, speeds[0], speeds[1]);
+      const driftScale = this.config.physics.initialDriftScale ?? 1;
+      const speed = randomRange(this.rng, speeds[0], speeds[1]) * driftScale;
       const body = this.addBody({
         kind: 'ordinary',
         role,

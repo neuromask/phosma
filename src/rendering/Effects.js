@@ -5,6 +5,7 @@ import {
   PLAYER_PALETTE,
 } from '../config/gameConfig.js';
 import { mulberry32 } from '../core/random.js';
+import { radiusForMass } from '../physics/Body.js';
 import { paletteToRgb } from './colors.js';
 
 const TAU = Math.PI * 2;
@@ -58,8 +59,14 @@ function makeRingTexture() {
  * Effects read bodies but never mutate the simulation.
  */
 export class Effects {
-  constructor(layer, config = GAME_CONFIG.rendering) {
+  constructor(layer, {
+    config = GAME_CONFIG.rendering,
+    ringLayer = layer,
+  } = {}) {
     this.layer = layer;
+    // Additive halo rings live behind the sphere layer. Ejected droplets and
+    // their trails are then never covered by the expanding player ring.
+    this.ringLayer = ringLayer;
     this.config = config;
     this.texture = makeSoftDotTexture();
     this.ringTexture = makeRingTexture();
@@ -146,7 +153,7 @@ export class Effects {
     sprite.blendMode = 'add';
     sprite.visible = false;
     sprite.eventMode = 'none';
-    this.layer.addChild(sprite);
+    this.ringLayer.addChild(sprite);
     const ring = {
       sprite,
       active: false,
@@ -317,6 +324,7 @@ export class Effects {
     directionX = null,
     directionY = null,
     spread = TAU,
+    scale = 1,
   }) {
     const palette = tints ?? [0xffffff];
     const baseAngle =
@@ -328,11 +336,11 @@ export class Effects {
         baseAngle !== null
           ? baseAngle + (this.random() - 0.5) * spread
           : this.random() * TAU;
-      const speed = speedMin + (speedMax - speedMin) * this.random();
-      const size = sizeMin + (sizeMax - sizeMin) * this.random();
+      const speed = (speedMin + (speedMax - speedMin) * this.random()) * scale;
+      const size = (sizeMin + (sizeMax - sizeMin) * this.random()) * scale;
       this._spawnMote({
-        x: x + Math.cos(angle) * (2 + this.random() * 8),
-        y: y + Math.sin(angle) * (2 + this.random() * 8),
+        x: x + Math.cos(angle) * (2 + this.random() * 8) * scale,
+        y: y + Math.sin(angle) * (2 + this.random() * 8) * scale,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         drag,
@@ -348,6 +356,20 @@ export class Effects {
   handleEvents(events, sim) {
     for (const event of events) {
       if (event.type === 'ejected') {
+        const player = sim.player;
+        const referenceMass =
+          Number.isFinite(sim.startMass) && sim.startMass > 0
+            ? sim.startMass
+            : player?.mass ?? 1;
+        const referenceRadius = player
+          ? radiusForMass(referenceMass, player.density)
+          : 0;
+        // The camera zooms out as the player grows. Fixed world-space bursts
+        // become sub-pixel at high mass, so scale the ejection feedback with
+        // the player and preserve the high-mass animation.
+        const effectScale = player
+          ? Math.max(1, player.radius / Math.max(referenceRadius, 1e-4))
+          : 1;
         this._burst(event.x, event.y, {
           count: 13,
           speedMin: 20,
@@ -362,17 +384,17 @@ export class Effects {
           directionX: event.directionX,
           directionY: event.directionY,
           spread: 1.35,
+          scale: effectScale,
         });
         this._spawnRing({
           x: event.x,
           y: event.y,
-          startRadius: 4,
-          endRadius: 30,
+          startRadius: 4 * effectScale,
+          endRadius: 30 * effectScale,
           life: 0.42,
           alpha: 0.34,
           tint: PLAYER_RGB.coreNumber,
         });
-        const player = sim.player;
         if (player) {
           this._spawnRing({
             x: player.x,

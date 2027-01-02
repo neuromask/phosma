@@ -23,7 +23,7 @@ npm run test:browser
 npm run capture:features
 ```
 
-`npm test` runs 50 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`. After a build, `npm run capture:features` frames the five features, a medium cluster, a colossal planet and the before/after edge reference in the real game renderer.
+`npm test` runs 51 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`. After a build, `npm run capture:features` frames the five features, a medium cluster, a colossal planet and the before/after edge reference in the real game renderer.
 
 ## Architecture at a glance
 
@@ -230,7 +230,7 @@ v_body'     = v - (q / M) · u · d
 v_particle' = v + ((M - q) / M) · u · d
 ```
 
-Ejected droplets remain real physical bodies. The player's mass cost, cooldown, minimum-mass floor and budget of 72 live droplets are unchanged from the previous economy. The absorption advantage remains 8% radius, with persistent multi-victim feeding for the player.
+Ejected droplets remain real physical bodies. Each droplet is placed tangent to the shrunken player surface — `newPlayerRadius + dropletRadius + 2.5` — rather than at the old plus new player radii, which previously put the visual origin near the outer edge of the expanding shockwave. The player's mass cost, cooldown, minimum-mass floor and budget of 72 live droplets are unchanged from the previous economy. The absorption advantage remains 8% radius, with persistent multi-victim feeding for the player.
 
 ## Camera and rendering LOD
 
@@ -271,6 +271,10 @@ Feature structure scales with the planet's physical size class, and feature visi
 All ordinary planets also receive a faster, low-cost angular flow on their common halo (the player and ejected droplets keep their own recognizable halos). The distinctive atmosphere and ozone shells animate faster and with greater contrast than the previous atmosphere pass, while remaining gated by the same screen-size and feature branches.
 
 Ordinary planets are self-luminous: their base shadow-side colour is lifted toward the palette mid-tone and the directional lighting swing is narrowed, removing the old dark cast shadow. The player and ejected droplets retain their original contrast.
+
+Each ordinary planet also receives a deterministic tone grade derived from its visual seed: brightness in the 0.66–1.0 range and saturation in the 0.52–1.0 range. The current bright look is the upper bound, while some planets fall toward quieter, cooler tones. The grade is applied to the finished premultiplied body/feature/halo/ring result, so the whole planet stays coherent; the player and ejected droplets keep their original tone.
+
+Only the opaque body (and the translucent ring plane where present) carries coverage. Halos, atmosphere and ozone layers are additive light, so a dark or strongly tone-graded planet can never alpha-blend the sky into a black drop shadow. Ring effects such as the expanding player ejection ring live in a dedicated layer behind the sphere meshes, while bursts, streams and trails stay in front; expelled mass is therefore never covered by its own feedback ring. Ejection burst sizes, local-ring radii and particle speeds scale with the player's radius relative to the run's starting radius (never below 1×), compensating for the radius-driven camera zoom-out so the release animation remains legible at five-digit mass.
 
 The sphere silhouette now uses `fwidth(r)` to keep its antialiasing transition near one screen pixel at every zoom. The previous `smoothstep(0.975, 1.005, r)` was expressed in sphere-radius units, so its edge feather grew with projected radius and made large planets look blurred. The halo and atmosphere remain separate layers outside the opaque body.
 
@@ -314,7 +318,7 @@ The ambient menu scene remains an authored, finite, non-interactive field behind
 
 Current checks:
 
-- 50 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, debug-flow override, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, framing scale, internal shader detail, deterministic planetary feature identity/weights/size gating, feature stability across sector unload and save/continue, sphere silhouette coverage, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
+- 51 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, tangent ejection spawn, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, debug-flow override, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, framing scale, internal shader detail, deterministic planetary feature identity/weights/size gating, feature stability across sector unload and save/continue, sphere silhouette coverage, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
 - A hardware-GPU probe at mass 200 on a 1920×1080 viewport showed that the actual cliff was simulation scope, not the planet shader: the old viewport-driven logic promoted 25 sectors to full physics. Capping the active bubble by the player's physical radius reduced resident bodies from about 4,600 to about 2,400 and active sectors from 25 to 9; an uncapped 2×-flow stress run rose from roughly 48 fps to roughly 776 fps on an RTX 5080.
 - At mass 17,000 in a 1440×900 view, the old fixed near ring left only a small 5×5 square of detailed planets. The view-following render ring now loads 13×13 sectors (169 sectors, about 17,000 bodies, ~6,600 visible) while the active physics bubble stays at 9 sectors. Every visible planet above the sub-pixel threshold is a full shader mesh (about 3,300 meshes, zero planet sprites); a 3-second run measured about 117 fps on an RTX 5080 and about 100 fps on the integrated AMD Radeon.
 - Those hardware FPS and sector-count probes predate the 2× gameplay framing multiplier. The closer view covers a quarter of the world area at a given mass and therefore requests a smaller view-following ring (about 7×7 around mass 17,000 at 1440×900), while the physics bubble and render LOD rules are unchanged. No new hardware FPS claim is made for this visual pass; the software-rendered browser smoke is a correctness check, not a benchmark.

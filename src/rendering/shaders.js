@@ -425,6 +425,7 @@ void main() {
   // keeps this transition at roughly one pixel at every zoom and body size.
   float edge = max(fwidth(r), 1e-5);
   float inside = 1.0 - smoothstep(1.0 - edge * 0.55, 1.0 + edge * 0.55, r);
+  float planetOnly = 1.0 - step(0.5, uKind);
 
   // Outer glow belongs to the same quad and the same draw call as the body.
   float h = max(r - 1.0, 0.0) / max(uHaloExtent - 1.0, 0.001);
@@ -504,8 +505,10 @@ void main() {
     );
     float innerOffset = mix(0.045, 0.070, uFeatureSize);
     float innerWidth = mix(0.026, 0.046, uFeatureSize);
-    float outerOffset = mix(0.13, 0.22, uFeatureSize);
-    float outerWidth = mix(0.055, 0.090, uFeatureSize);
+    // Keep the two ozone layers overlapping enough to avoid a dark gap that
+    // could read as a drop shadow; they still peak at different radii.
+    float outerOffset = mix(0.11, 0.18, uFeatureSize);
+    float outerWidth = mix(0.070, 0.110, uFeatureSize);
     float innerDelta = (outDist - innerOffset) / innerWidth;
     float outerDelta = (outDist - outerOffset) / outerWidth;
     float innerShell = exp(-innerDelta * innerDelta)
@@ -537,8 +540,8 @@ void main() {
     glowColor = haloPremult / max(glowAlpha, 1e-4);
   }
 
-  vec3 color = glowColor;
-  float alpha = glowAlpha;
+  vec3 color = vec3(0.0);
+  vec3 bodyColor = vec3(0.0);
 
   if (inside > 0.001) {
     vec2 ps = clamp(p, vec2(-1.0), vec2(1.0));
@@ -576,7 +579,6 @@ void main() {
       // colour and keep the light-direction swing narrow so no dark cast
       // shadow remains. The player and ejected droplets retain their original
       // contrast.
-      float planetOnly = 1.0 - step(0.5, uKind);
       vec3 bodyBase = mix(uEdge, uMid, 0.72 * planetOnly);
       color = mix(
         bodyBase,
@@ -861,17 +863,19 @@ void main() {
 
     color = color / (1.0 + color * 0.16);
 
-    vec3 bodyColor = color;
-    alpha = inside + (1.0 - inside) * glowAlpha;
-    color = mix(glowColor, bodyColor, inside);
+    bodyColor = color;
   }
 
-  // Composite the selected feature over the already resolved body/halo. Most
-  // features are surface-local and have been blended inside the body branch;
-  // rings are a separate plane that can sit in front of the sphere, outside
-  // it, or disappear behind it.
-  float outAlpha = clamp(alpha, 0.0, 1.0);
-  vec3 outPremult = color * outAlpha;
+  // The opaque body carries the only coverage; the halo, atmosphere and ozone
+  // layers are additive light. A dark or strongly tone-graded halo can no
+  // longer alpha-blend the background into a black drop shadow.
+  float outAlpha = clamp(inside, 0.0, 1.0);
+  vec3 outPremult = bodyColor * outAlpha
+    + glowColor * glowAlpha * (1.0 - outAlpha);
+
+  // Composite the selected ring plane over the resolved body/glow. The ring
+  // itself remains normal alpha-over, so its translucent bands still mask the
+  // sky correctly.
 
   if (uFeature > 0.5 && uFeature < 1.5 && uFeatureStrength > 0.001) {
     float ringRoll = featureRand(1.0) * 6.2831853;
@@ -948,6 +952,20 @@ void main() {
       outPremult = outPremult * (1.0 - ringAlpha) + ringTint * ringAlpha;
       outAlpha = outAlpha * (1.0 - ringAlpha) + ringAlpha;
     }
+  }
+
+  // Deterministic per-planet tone. The current bright, saturated look remains
+  // the upper bound, while a seeded subset drifts toward quieter and cooler
+  // colours. Grading the finished premultiplied result (body, feature, halo
+  // and ring) keeps each planet visually coherent. The player and ejected
+  // droplets keep their original tone.
+  if (planetOnly > 0.5) {
+    float toneA = fract(uSeed * 27.31 + 0.43);
+    float toneB = fract(uSeed * 61.17 + 0.29);
+    float brightness = 0.66 + 0.34 * smoothstep(0.12, 0.82, toneA);
+    float saturation = 0.52 + 0.48 * smoothstep(0.08, 0.78, toneB);
+    float toneLuma = dot(outPremult, vec3(0.299, 0.587, 0.114));
+    outPremult = mix(vec3(toneLuma), outPremult, saturation) * brightness;
   }
 
   finalColor = vec4(

@@ -104,6 +104,22 @@ test('ejection follows the momentum-conservation equations exactly', () => {
   assert.equal(sim.stats.ejections, 1);
 });
 
+test('ejected mass starts tangent to the player, not a radius away', () => {
+  const sim = makeSim();
+  const player = sim.addBody({ kind: 'player', x: 4000, y: 4000, mass: 20 });
+  const particle = sim.ejectToward(player.x + 100, player.y, false);
+
+  assert.ok(particle, 'ejection should succeed');
+  const centerDistance = Math.hypot(particle.x - player.x, particle.y - player.y);
+  assertClose(
+    assert,
+    centerDistance,
+    player.radius + particle.radius + 2.5,
+    1e-9,
+    'droplet center should sit just outside the shrunken player surface',
+  );
+});
+
 test('inverted controls reverse the ejected direction', () => {
   const sim = makeSim();
   const player = sim.addBody({ kind: 'player', x: 4000, y: 4000, mass: 20 });

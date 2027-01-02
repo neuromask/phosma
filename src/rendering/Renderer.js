@@ -8,6 +8,8 @@ import { SphereRenderer } from './SphereRenderer.js';
 /**
  * Composition root for the 2D render stack:
  * procedural backdrop -> world container -> pooled sphere meshes -> effects.
+ * Additive halo rings sit behind the spheres so they cannot cover ejected
+ * droplets or any other body; particles and trails stay in front.
  * The camera only changes container transforms, never a simulation body.
  */
 export class Renderer {
@@ -23,10 +25,12 @@ export class Renderer {
     this.world = new Container({ label: 'World' });
     this.world.eventMode = 'none';
     this.aggregateLayer = new Container({ label: 'Distant population haze' });
+    this.ringEffectsLayer = new Container({ label: 'Halo rings behind bodies' });
     this.sphereLayer = new Container({ label: 'Living spheres' });
     this.effectsLayer = new Container({ label: 'Light and dust' });
     this.world.addChild(
       this.aggregateLayer,
+      this.ringEffectsLayer,
       this.sphereLayer,
       this.effectsLayer,
     );
@@ -35,7 +39,9 @@ export class Renderer {
     this.camera = new Camera2D();
     this.aggregateRenderer = new AggregateRenderer(this.aggregateLayer);
     this.sphereRenderer = new SphereRenderer(this.sphereLayer);
-    this.effects = new Effects(this.effectsLayer);
+    this.effects = new Effects(this.effectsLayer, {
+      ringLayer: this.ringEffectsLayer,
+    });
 
     this.sceneMode = 'follow';
     this.currentSimulation = null;

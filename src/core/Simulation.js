@@ -473,7 +473,6 @@ export class Simulation {
     }
     if (ejectedMass < cfg.minMass || ejectedMass >= massBefore) return null;
 
-    const oldRadius = body.radius;
     const vxBefore = body.vx;
     const vyBefore = body.vy;
     const relativeSpeed = cfg.relativeSpeed;
@@ -485,11 +484,16 @@ export class Simulation {
       this._lastPlayerPosition = { x: body.x, y: body.y };
     }
 
+    // The droplet must start tangent to the shrunken player, not a whole
+    // player radius away. Using both the old and new player radii made the
+    // mass appear to leave from the outer edge of the ejection shockwave.
+    const ejectedRadius = radiusForMass(ejectedMass, body.density);
+    const spawnDistance = body.radius + ejectedRadius + 2.5;
     const particle = this.addBody({
       kind: 'ejected',
       role: 'droplet',
-      x: body.x + dx * (oldRadius + body.radius + 2.5),
-      y: body.y + dy * (oldRadius + body.radius + 2.5),
+      x: body.x + dx * spawnDistance,
+      y: body.y + dy * spawnDistance,
       vx: vxBefore + ((massBefore - ejectedMass) / massBefore) * relativeSpeed * dx,
       vy: vyBefore + ((massBefore - ejectedMass) / massBefore) * relativeSpeed * dy,
       mass: ejectedMass,

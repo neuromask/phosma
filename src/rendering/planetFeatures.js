@@ -17,17 +17,18 @@ export const PLANET_FEATURE = Object.freeze({
   STORM: 2,
   ATMOSPHERE: 3,
   BELTS: 5,
-  FISSURES: 6,
+  OZONE: 6,
 });
 
-// IDs of the remaining features stay stable after the aurora variant was
-// retired. No feature id is persisted, so this is purely for readable code.
+// IDs of the remaining features stay stable after the aurora and fissure
+// variants were retired. No feature id is persisted, so this is purely for
+// readable code.
 export const PLANET_FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: PLANET_FEATURE.RINGS, key: 'rings', weight: 20 }),
   Object.freeze({ id: PLANET_FEATURE.STORM, key: 'storm', weight: 20 }),
   Object.freeze({ id: PLANET_FEATURE.ATMOSPHERE, key: 'atmosphere', weight: 20 }),
   Object.freeze({ id: PLANET_FEATURE.BELTS, key: 'belts', weight: 20 }),
-  Object.freeze({ id: PLANET_FEATURE.FISSURES, key: 'fissures', weight: 20 }),
+  Object.freeze({ id: PLANET_FEATURE.OZONE, key: 'ozone', weight: 20 }),
 ]);
 
 export const PLANET_FEATURE_WEIGHTS = Object.freeze(
@@ -81,7 +82,7 @@ const SCREEN_MIN = Object.freeze({
   storm: 20,
   atmosphere: 10,
   belts: 16,
-  fissures: 20,
+  ozone: 12,
 });
 
 const SCREEN_FULL = Object.freeze({
@@ -89,12 +90,13 @@ const SCREEN_FULL = Object.freeze({
   storm: 78,
   atmosphere: 56,
   belts: 70,
-  fissures: 82,
+  ozone: 62,
 });
 
 export const BASE_SPHERE_EXTENT = GAME_CONFIG.rendering.sphereExtent;
 export const RING_FEATURE_EXTENT = 3;
 export const ATMOSPHERE_HALO_EXTENT = 2.3;
+export const OZONE_HALO_EXTENT = 2.25;
 
 const FEATURE_EXTENTS = Object.freeze({
   [PLANET_FEATURE.RINGS]: Object.freeze({
@@ -104,6 +106,10 @@ const FEATURE_EXTENTS = Object.freeze({
   [PLANET_FEATURE.ATMOSPHERE]: Object.freeze({
     extent: ATMOSPHERE_HALO_EXTENT,
     haloExtent: ATMOSPHERE_HALO_EXTENT,
+  }),
+  [PLANET_FEATURE.OZONE]: Object.freeze({
+    extent: OZONE_HALO_EXTENT,
+    haloExtent: OZONE_HALO_EXTENT,
   }),
 });
 

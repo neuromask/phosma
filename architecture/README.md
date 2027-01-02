@@ -257,20 +257,28 @@ The shared sphere shader accepts a continuous per-body `uDetail` weight computed
 
 ### Planetary identity
 
-Each generated body with tier `medium` or larger receives exactly one primary feature. The selection is a weighted hash of the body's persisted `sourceId` and `seed` (`planetFeatures.js`), with five equal weights of 20%: rings, storm, atmosphere, belts and fissures. Because both identifiers already stream, persist and regenerate deterministically, the feature survives sector unload/reload, save/continue, browser refresh, zoom changes and renderer recreation without a save migration. The player, ejected droplets and small tiers keep the original path. The title-screen ambient field has no persisted tiers; its larger bodies use a deterministic fallback classification against the fixed world reference mass, while sub-medium ambient bodies stay on the base path.
+Each generated body with tier `medium` or larger receives exactly one primary feature. The selection is a weighted hash of the body's persisted `sourceId` and `seed` (`planetFeatures.js`), with five equal weights of 20%: rings, storm, atmosphere, belts and ozone. Because both identifiers already stream, persist and regenerate deterministically, the feature survives sector unload/reload, save/continue, browser refresh, zoom changes and renderer recreation without a save migration. The player, ejected droplets and small tiers keep the original path. The title-screen ambient field has no persisted tiers; its larger bodies use a deterministic fallback classification against the fixed world reference mass, while sub-medium ambient bodies stay on the base path.
 
 The five features are shared-shader surface programs or, for rings, a tilted ring plane composited inside the same sphere mesh:
 
 - **rings** use a shared unit quad with a per-body extent and front/back depth against the opaque sphere; no extra mesh or draw call is created;
 - **storm and belts** are sphere-local 3D patterns evaluated in the existing sphere shader;
 - **distinctive atmosphere** adds layered external scattering to the halo only, leaving the body silhouette opaque;
-- **fissures** are a static contour network with fwidth-antialiased edges and breathing brightness.
+- **ozone** adds two separated translucent shells around the body — a thin Earth-like blue inner envelope and a broader outer veil — plus a restrained cool limb tint inside the opaque sphere.
 
 Feature structure scales with the planet's physical size class, and feature visibility/detail fades with projected screen radius. Below each feature's screen gate the shader branch is skipped; the body does not request the larger ring/atmosphere quad while a feature is invisible. Feature identity is cached per body object (WeakMap) to avoid re-hashing, while material, geometry, shader program and draw count remain shared.
+
+All ordinary planets also receive a faster, low-cost angular flow on their common halo (the player and ejected droplets keep their own recognizable halos). The distinctive atmosphere and ozone shells animate faster and with greater contrast than the previous atmosphere pass, while remaining gated by the same screen-size and feature branches.
+
+Ordinary planets are self-luminous: their base shadow-side colour is lifted toward the palette mid-tone and the directional lighting swing is narrowed, removing the old dark cast shadow. The player and ejected droplets retain their original contrast.
 
 The sphere silhouette now uses `fwidth(r)` to keep its antialiasing transition near one screen pixel at every zoom. The previous `smoothstep(0.975, 1.005, r)` was expressed in sphere-radius units, so its edge feather grew with projected radius and made large planets look blurred. The halo and atmosphere remain separate layers outside the opaque body.
 
 The sphere layer, background, effects and aggregate layer all use the same camera transform. During a floating-origin rebase, camera and free particles shift with the world; sphere positions come from body data each frame.
+
+### Procedural sky and galaxy types
+
+The background remains one full-screen shader. Its three independent galaxy depth layers deterministically select one of five morphologies per occupied cell: face-on spiral, Milky-Way-like barred spiral, elliptical, irregular and ring/lenticular. Bars, dust lanes, elliptical halos, irregular star-forming clumps and rings all live in the existing parallax layer space, so they travel with the star fields and add no texture, display object or draw call.
 
 ## Persistence
 

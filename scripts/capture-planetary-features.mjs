@@ -114,7 +114,7 @@ try {
     ['2:0:c0:m0', 1.15, 'planetary-feature-storm.png', 'giant atmospheric storm'],
     ['-1:1:c0:m0', 1.0, 'planetary-feature-atmosphere.png', 'giant distinctive atmosphere'],
     ['1:0:c0:m0', 1.15, 'planetary-feature-belts.png', 'giant cloud belts'],
-    ['0:2:c1:m0', 2.1, 'planetary-feature-fissures.png', 'large tectonic fissures'],
+    ['0:2:c1:m0', 2.1, 'planetary-feature-ozone.png', 'large ozone envelope'],
   ];
   const frames = [];
   for (const [sourceId, zoom, file, label] of featured) {

@@ -8,6 +8,7 @@ import {
   PLANET_FEATURE_DEFINITIONS,
   PLANET_FEATURE_WEIGHTS,
   ATMOSPHERE_HALO_EXTENT,
+  OZONE_HALO_EXTENT,
   RING_FEATURE_EXTENT,
   featureDisplayOf,
   featureExtentOf,
@@ -68,7 +69,7 @@ test('feature weights cover every primary feature and sum to one roll', () => {
   assert.equal(PLANET_FEATURE_DEFINITIONS.length, 5);
   assert.deepEqual(
     PLANET_FEATURE_DEFINITIONS.map((definition) => definition.key).sort(),
-    ['atmosphere', 'belts', 'fissures', 'rings', 'storm'],
+    ['atmosphere', 'belts', 'ozone', 'rings', 'storm'],
   );
 });
 
@@ -76,7 +77,7 @@ test('one deterministic weighted feature is selected from stable body identity',
   const a = planetFeatureDataOf(mediumBody());
   const b = planetFeatureDataOf(mediumBody());
   assert.deepEqual(a, b);
-  assert.ok(a.feature >= PLANET_FEATURE.RINGS && a.feature <= PLANET_FEATURE.FISSURES);
+  assert.ok(a.feature >= PLANET_FEATURE.RINGS && a.feature <= PLANET_FEATURE.OZONE);
   assert.equal(
     PLANET_FEATURE_DEFINITIONS.filter((definition) => definition.id === a.feature).length,
     1,
@@ -181,6 +182,8 @@ test('feature quads grow only where a shared feature needs them', () => {
   assert.equal(featureExtentOf(PLANET_FEATURE.RINGS).haloExtent, BASE_SPHERE_EXTENT);
   assert.equal(featureExtentOf(PLANET_FEATURE.ATMOSPHERE).extent, ATMOSPHERE_HALO_EXTENT);
   assert.equal(featureExtentOf(PLANET_FEATURE.ATMOSPHERE).haloExtent, ATMOSPHERE_HALO_EXTENT);
+  assert.equal(featureExtentOf(PLANET_FEATURE.OZONE).extent, OZONE_HALO_EXTENT);
+  assert.equal(featureExtentOf(PLANET_FEATURE.OZONE).haloExtent, OZONE_HALO_EXTENT);
   assert.equal(featureExtentOf(PLANET_FEATURE.STORM).extent, BASE_SPHERE_EXTENT);
 });
 

@@ -90,10 +90,12 @@ vec3 starLayer(vec2 uv, float cells, float density, float size, float seed, floa
 }
 
 /**
- * Sparse procedural galaxies for one depth layer. Each cell may hold a tilted
- * spiral with a warm/cool bulge, two wound arms and a dust lane. The pattern
- * lives in the same parallax-shifted layer space as the stars, so nearby
- * galaxies slide past faster than distant ones as the camera travels.
+ * Sparse procedural galaxies for one depth layer. Each cell may hold one of
+ * several deterministic morphologies: a face-on spiral, a Milky-Way-like
+ * barred spiral, a smooth elliptical, an irregular clump or a ring/lenticular
+ * galaxy. The pattern lives in the same parallax-shifted layer space as the
+ * stars, so nearby galaxies slide past faster than distant ones as the camera
+ * travels.
  */
 vec3 galaxyLayer(vec2 uv, float cells, float density, float seed) {
   uv *= cells;
@@ -103,8 +105,11 @@ vec3 galaxyLayer(vec2 uv, float cells, float density, float seed) {
   float present = step(1.0 - density, rnd.x);
   if (present < 0.5) return vec3(0.0);
 
+  float typeRoll = hash21(id + seed * 7.91);
   vec2 center = (hash22(id + seed * 1.71) - 0.5) * 0.06;
   float radius = 0.17 + 0.08 * hash21(id + seed * 2.33);
+  // Milky-Way-like barred spirals are intentionally a little more expansive.
+  if (typeRoll >= 0.26 && typeRoll < 0.56) radius *= 1.15;
   float tilt = hash21(id + seed * 3.17) * 6.2831853;
   float innerTilt = hash21(id + seed * 4.19) * 6.2831853;
   vec2 d = f - center;
@@ -119,22 +124,94 @@ vec3 galaxyLayer(vec2 uv, float cells, float density, float seed) {
   float rn = r / radius;
   float angle = atan(d.y, d.x + 0.00001);
   float twist = 5.0 + 3.4 * hash21(id + seed * 6.31);
-  float spiralPhase = 2.0 * angle + twist * log(rn + 0.16) + innerTilt;
-  float arms = pow(0.5 + 0.5 * cos(spiralPhase), 2.3);
-  float envelope = 1.0 - smoothstep(0.40, 1.55, rn);
-  float disc = exp(-rn * 2.4) * (1.0 - smoothstep(0.80, 1.65, rn));
-  float armMask = arms * smoothstep(0.12, 0.34, rn)
-    * (1.0 - smoothstep(0.68, 1.35, rn)) * envelope;
-  float bulge = exp(-pow(rn * 4.8, 2.0));
-  float dust = (0.5 + 0.5 * cos(spiralPhase + 1.7))
-    * smoothstep(0.15, 0.40, rn) * (1.0 - smoothstep(0.65, 1.30, rn));
   float clump = 0.68 + 0.32 * valueNoise(d * 42.0 + id * 13.7 + seed);
-
   vec3 armColor = mix(vec3(0.16, 0.31, 0.72), vec3(0.34, 0.25, 0.64), rnd.y);
   armColor = mix(armColor, vec3(0.82, 0.52, 0.33), step(0.76, rnd.x) * 0.45);
   vec3 coreColor = mix(vec3(0.95, 0.82, 0.64), vec3(0.75, 0.86, 1.0), step(0.55, rnd.y));
-  vec3 color = coreColor * bulge * 0.72 + armColor * armMask * 0.72 * clump + armColor * disc * 0.24 * clump;
-  color *= 1.0 - dust * 0.22;
+  vec3 color = vec3(0.0);
+
+  if (typeRoll < 0.26) {
+    // Classic two-armed spiral.
+    float spiralPhase = 2.0 * angle + twist * log(rn + 0.16) + innerTilt;
+    float arms = pow(0.5 + 0.5 * cos(spiralPhase), 2.3);
+    float envelope = 1.0 - smoothstep(0.40, 1.55, rn);
+    float disc = exp(-rn * 2.4) * (1.0 - smoothstep(0.80, 1.65, rn));
+    float armMask = arms * smoothstep(0.12, 0.34, rn)
+      * (1.0 - smoothstep(0.68, 1.35, rn)) * envelope;
+    float bulge = exp(-pow(rn * 4.8, 2.0));
+    float dust = (0.5 + 0.5 * cos(spiralPhase + 1.7))
+      * smoothstep(0.15, 0.40, rn) * (1.0 - smoothstep(0.65, 1.30, rn));
+    color = coreColor * bulge * 0.72
+      + armColor * armMask * 0.72 * clump
+      + armColor * disc * 0.24 * clump;
+    color *= 1.0 - dust * 0.22;
+  } else if (typeRoll < 0.56) {
+    // Milky-Way-like barred spiral: a warm bar crossing the bulge, two wound
+    // arms and a dust lane through the bar.
+    float spiralPhase = 2.0 * angle + twist * log(rn + 0.20) + innerTilt;
+    float arms = pow(0.5 + 0.5 * cos(spiralPhase), 2.7);
+    float envelope = 1.0 - smoothstep(0.42, 1.55, rn);
+    float disc = exp(-rn * 2.2) * (1.0 - smoothstep(0.80, 1.65, rn));
+    float armMask = arms * smoothstep(0.16, 0.42, rn)
+      * (1.0 - smoothstep(0.74, 1.38, rn)) * envelope;
+    float bulge = exp(-pow(rn * 4.2, 2.0));
+    float barX = d.x / (radius * 0.54);
+    float barY = d.y / (radius * 0.16);
+    float bar = exp(-barX * barX - barY * barY);
+    float barLane = exp(-barY * barY * 4.0)
+      * smoothstep(0.08, 0.24, rn) * (1.0 - smoothstep(0.45, 0.70, rn));
+    float dust = (0.5 + 0.5 * cos(spiralPhase + 1.7))
+      * smoothstep(0.15, 0.40, rn) * (1.0 - smoothstep(0.65, 1.30, rn));
+    vec3 barColor = mix(coreColor, vec3(1.0, 0.86, 0.66), 0.45);
+    color = coreColor * bulge * 0.82
+      + barColor * bar * 0.78
+      + armColor * armMask * 0.66 * clump
+      + armColor * disc * 0.20 * clump;
+    color *= 1.0 - dust * 0.26;
+    color *= 1.0 - barLane * 0.18;
+  } else if (typeRoll < 0.79) {
+    // Smooth elliptical / early-type galaxy: no arms, a broad warm or cool
+    // halo and a concentrated nucleus.
+    float ell = exp(-rn * rn * 6.8);
+    float halo = exp(-rn * 2.1) * (1.0 - smoothstep(0.85, 1.75, rn));
+    vec3 ellColor = mix(
+      vec3(0.96, 0.82, 0.60),
+      vec3(0.82, 0.78, 0.95),
+      step(0.62, hash21(id + seed * 9.30))
+    );
+    color = ellColor * (ell * 0.58 + halo * 0.34);
+    color += coreColor * exp(-rn * rn * 42.0) * 0.30;
+    color *= 0.86 + 0.14 * clump;
+  } else if (typeRoll < 0.93) {
+    // Irregular galaxy: a handful of blue star-forming clumps with no
+    // rotational symmetry.
+    vec2 p = d / radius;
+    vec2 offA = (hash22(id + seed * 8.30) - 0.5) * 0.90;
+    vec2 offB = (hash22(id + seed * 10.70) - 0.5) * 0.90;
+    vec2 offC = (hash22(id + seed * 12.10) - 0.5) * 0.90;
+    vec2 da = p - offA;
+    vec2 db = p - offB;
+    vec2 dc = p - offC;
+    float blobA = exp(-dot(da, da) * 7.0);
+    float blobB = exp(-dot(db, db) * 11.0);
+    float blobC = exp(-dot(dc, dc) * 15.0);
+    float irregular = blobA * 0.62 + blobB * 0.48 + blobC * 0.34;
+    vec3 irregularColor = mix(armColor, vec3(0.30, 0.55, 0.95), 0.22);
+    color = irregularColor * irregular * clump * 0.72;
+    color += coreColor * blobA * 0.22;
+    color += vec3(0.32, 0.56, 0.98) * blobB * 0.14;
+  } else {
+    // Ring / lenticular galaxy: a smooth old disc with a brighter outer ring.
+    float ringRadius = 0.56 + 0.14 * hash21(id + seed * 11.30);
+    float ringDelta = (rn - ringRadius) / 0.085;
+    float ring = exp(-ringDelta * ringDelta);
+    float disc = exp(-rn * 2.7) * (1.0 - smoothstep(0.85, 1.65, rn));
+    float bulge = exp(-pow(rn * 4.4, 2.0));
+    color = coreColor * bulge * 0.54
+      + armColor * ring * 0.62 * clump
+      + armColor * disc * 0.20 * clump;
+  }
+
   return color * present;
 }
 
@@ -189,9 +266,10 @@ void main() {
   color += vec3(0.055, 0.13, 0.23) * bandB * (0.20 + 0.80 * nearWisp) * 0.32;
   color += nearColor * nearWisp * 0.09;
 
-  // Three sparse galaxy planes, each on its own depth. Their spiral arms and
-  // dust lanes live in parallax layer space, so they travel with the star
-  // fields instead of sitting like flat stickers on the screen.
+  // Three sparse galaxy planes, each on its own depth. Spiral arms, bars,
+  // elliptical halos, irregular clumps and rings all live in parallax layer
+  // space, so they travel with the star fields instead of sitting like flat
+  // stickers on the screen.
   color += galaxyLayer(screen + camNorm * 0.040 + vec2(t * 0.00005, -t * 0.00004), 1.85, 0.17, 11.3) * 0.50;
   color += galaxyLayer(screen + camNorm * 0.085 + vec2(-t * 0.00008, t * 0.00005), 2.70, 0.105, 29.7) * 0.56;
   color += galaxyLayer(screen + camNorm * 0.155 + vec2(t * 0.00011, t * 0.00006), 3.65, 0.060, 43.1) * 0.47;
@@ -355,6 +433,22 @@ void main() {
     + 0.05 * step(0.5, uKind) * (1.0 - step(1.5, uKind))
     + 0.18 * uEnergy;
   haloStrength *= 0.94 + 0.06 * sin(uTime * 0.85 + uSeed * 31.0);
+  // Every ordinary planet breathes a faster moving variant of its common
+  // halo. This is deliberately only angular modulation of the existing glow:
+  // no extra texture, geometry or draw call. The player and ejected droplets
+  // keep their own recognizable halos.
+  float planetAngle = 0.0;
+  if (uKind < 0.5) {
+    planetAngle = atan(p.y, p.x + 1e-4);
+    float haloSeed = fract(uSeed * 13.71 + 0.37);
+    float haloLobes = 2.0 + floor(fract(uSeed * 7.31 + 0.11) * 3.0);
+    float haloSpeed = mix(1.15, 1.65, haloSeed);
+    haloStrength *= 0.86
+      + 0.14 * sin(planetAngle * haloLobes + uTime * haloSpeed + uSeed * 37.0)
+      + 0.05 * sin(
+        planetAngle * (haloLobes + 2.0) - uTime * haloSpeed * 1.6 + uSeed * 13.0
+      );
+  }
   float glowAlpha = clamp(halo * haloStrength, 0.0, 1.0);
   vec3 glowColor = uGlow * halo * haloStrength;
 
@@ -364,19 +458,19 @@ void main() {
   // all other features and for bodies below their screen-size gate.
   if (uFeature > 2.5 && uFeature < 3.5 && uFeatureStrength > 0.001) {
     float outDist = max(r - 1.0, 0.0);
-    float angle = atan(p.y, p.x + 1e-4);
+    float angle = planetAngle;
     float flowA = 0.5 + 0.5 * sin(
-      angle * 3.0 + uTime * 0.045 + featureRand(1.0) * 6.2831853
-      + sin(angle * 2.0 + uTime * 0.021) * 1.25
+      angle * 3.0 + uTime * 0.80 + featureRand(1.0) * 6.2831853
+      + sin(angle * 2.0 + uTime * 0.40) * 1.40
     );
     float flowB = 0.5 + 0.5 * sin(
-      angle * 5.0 - uTime * 0.034 + featureRand(2.0) * 6.2831853
+      angle * 5.0 - uTime * 0.58 + featureRand(2.0) * 6.2831853
     );
     float rim = exp(-pow(outDist / 0.026, 2.0));
-    float layerA = exp(-outDist * 7.0) * (0.36 + 0.44 * flowA);
-    float layerB = exp(-outDist * 2.8) * (0.22 + 0.30 * flowB);
+    float layerA = exp(-outDist * 7.0) * (0.26 + 0.58 * flowA);
+    float layerB = exp(-outDist * 2.8) * (0.16 + 0.42 * flowB);
     float veil = exp(-outDist * 1.55)
-      * smoothstep(0.35, 0.82, uFeatureDetail) * 0.16;
+      * smoothstep(0.35, 0.82, uFeatureDetail) * (0.10 + 0.10 * flowB);
     float atmosphere = (rim * 0.66 + layerA * 0.48 + layerB * 0.26 + veil)
       * uFeatureStrength;
     vec3 atmTint = mix(mix(uRim, uGlow, 0.5), vec3(0.32, 0.58, 0.95), 0.32);
@@ -389,6 +483,57 @@ void main() {
     vec3 haloPremult = glowColor * baseHaloAlpha;
     haloPremult = haloPremult * (1.0 - atmosphere) + atmTint * atmosphere;
     glowAlpha = baseHaloAlpha * (1.0 - atmosphere) + atmosphere;
+    glowColor = haloPremult / max(glowAlpha, 1e-4);
+  }
+
+  // Ozone envelope: two clearly separated translucent shells around the solid
+  // planet, reminiscent of Earth's blue limb, plus a faster layered drift. It
+  // is kept entirely in the halo so the actual body silhouette stays crisp.
+  if (uFeature > 5.5 && uFeatureStrength > 0.001) {
+    float outDist = max(r - 1.0, 0.0);
+    float angle = planetAngle;
+    float innerSpin = uTime * mix(1.35, 1.75, featureRand(1.0));
+    float outerSpin = uTime * mix(0.95, 1.30, featureRand(2.0));
+    float flowInner = 0.5 + 0.5 * sin(
+      angle * 4.0 - innerSpin + featureRand(3.0) * 6.2831853
+      + sin(angle * 2.0 + uTime * 0.55) * 1.10
+    );
+    float flowOuter = 0.5 + 0.5 * sin(
+      angle * 3.0 + outerSpin + featureRand(4.0) * 6.2831853
+      + sin(angle * 2.0 - uTime * 0.38) * 1.30
+    );
+    float innerOffset = mix(0.045, 0.070, uFeatureSize);
+    float innerWidth = mix(0.026, 0.046, uFeatureSize);
+    float outerOffset = mix(0.13, 0.22, uFeatureSize);
+    float outerWidth = mix(0.055, 0.090, uFeatureSize);
+    float innerDelta = (outDist - innerOffset) / innerWidth;
+    float outerDelta = (outDist - outerOffset) / outerWidth;
+    float innerShell = exp(-innerDelta * innerDelta)
+      * (0.55 + 0.45 * flowInner);
+    float outerShell = exp(-outerDelta * outerDelta)
+      * (0.35 + 0.40 * flowOuter)
+      * mix(0.55, 1.0, smoothstep(0.0, 0.70, uFeatureDetail));
+    float innerAlpha = clamp(innerShell * uFeatureStrength * 0.48, 0.0, 0.62);
+    float outerAlpha = clamp(outerShell * uFeatureStrength * 0.30, 0.0, 0.44);
+    vec3 innerTint = mix(vec3(0.20, 0.58, 1.0), uRim, 0.20);
+    innerTint = mix(
+      innerTint,
+      vec3(0.34, 0.82, 0.96),
+      0.18 * featureRand(5.0)
+    );
+    vec3 outerTint = mix(
+      vec3(0.40, 0.47, 1.0),
+      vec3(0.30, 0.72, 0.95),
+      0.45 * featureRand(6.0)
+    );
+    float baseAlpha = glowAlpha;
+    vec3 haloPremult = glowColor * baseAlpha;
+    // Inner ozone shell, then the broader outer translucent layer.
+    haloPremult = haloPremult * (1.0 - innerAlpha) + innerTint * innerAlpha;
+    baseAlpha = baseAlpha * (1.0 - innerAlpha) + innerAlpha;
+    haloPremult = haloPremult * (1.0 - outerAlpha) + outerTint * outerAlpha;
+    baseAlpha = baseAlpha * (1.0 - outerAlpha) + outerAlpha;
+    glowAlpha = baseAlpha;
     glowColor = haloPremult / max(glowAlpha, 1e-4);
   }
 
@@ -427,14 +572,23 @@ void main() {
       float plasma = clamp(f1 * 0.62 + f2 * 0.38, 0.0, 1.0);
       float veins = pow(clamp(1.0 - abs(2.0 * f1 - 1.0), 0.0, 1.0), 5.0);
 
-      // Diffuse body, hot core, Fresnel-like membrane and inner shadow.
-      color = mix(uEdge, uMid, smoothstep(0.08, 0.92, wrap + (plasma - 0.5) * 0.46));
+      // Ordinary planets are self-luminous: lift the old shadow-side edge
+      // colour and keep the light-direction swing narrow so no dark cast
+      // shadow remains. The player and ejected droplets retain their original
+      // contrast.
+      float planetOnly = 1.0 - step(0.5, uKind);
+      vec3 bodyBase = mix(uEdge, uMid, 0.72 * planetOnly);
+      color = mix(
+        bodyBase,
+        uMid,
+        smoothstep(0.08, 0.92, wrap + (plasma - 0.5) * 0.46)
+      );
       color = mix(color, uCore, pow(smoothstep(0.10, 1.0, wrap), 2.6) * (0.25 + 0.46 * f1));
       color += uMid * plasma * 0.28 * (0.40 + 0.60 * wrap);
       color += uRim * veins * 0.36 * (0.35 + wrap);
       color += uRim * limb * 0.50;
       color += uRim * limb * (0.5 + 0.5 * sin(atan(ps.y, ps.x) * 3.0 + t * 0.5 + phase + f1 * 4.0)) * 0.14;
-      color *= 0.82 + 0.30 * wrap;
+      color *= mix(0.82, 0.94, planetOnly) + mix(0.30, 0.12, planetOnly) * wrap;
       color += uCore * nucleus * (0.20 + 0.22 * f1) * (1.0 - 0.65 * largeSmooth);
       color += vec3(1.0, 0.96, 0.90) * specular * 0.80 * (1.0 - 0.65 * largeSmooth);
       color += uRim * broad * 0.10 * (1.0 - 0.35 * largeSmooth);
@@ -458,7 +612,7 @@ void main() {
         float interior = 1.0 - smoothstep(0.55, 1.0, rr) * 0.55;
         float wrapFlow = 0.34 + 0.66 * wrap;
         vec3 flowTint = mix(uMid, uRim, 0.55);
-        vec3 layerTint = mix(uEdge, uMid, 0.55);
+        vec3 layerTint = mix(uEdge, uMid, 0.55 + 0.25 * planetOnly);
         color = mix(color, flowTint, current * living * interior * wrapFlow * 0.26);
         color = mix(color, layerTint, deepCurrent * living * interior * wrapFlow * 0.17);
         color += flowTint * current * living * interior * wrapFlow * 0.05;
@@ -676,67 +830,15 @@ void main() {
             smoothstep(0.50, 0.90, zonal) * uFeatureStrength * 0.11
           );
         } else if (uFeature > 5.5) {
-          // Glowing tectonic fissures: a static branched contour network on
-          // the surface, restricted to a few patches, with only brightness
-          // breathing over time. fwidth keeps the threshold soft at the pixel
-          // level without making the cracks look like a grid.
-          vec2 crackP = ps * mix(2.4, 3.4, uFeatureSize)
-            + vec2(featureRand(1.0) * 23.1, featureRand(2.0) * 17.3);
-          float nA = valueNoise(crackP + 1.7);
-          float nB = valueNoise(crackP * 1.9 - 4.2);
-          float fieldA = abs(nA * 0.62 + nB * 0.38 - 0.5);
-          float threshold = mix(0.028, 0.040, featureRand(3.0));
-          float lineAA = max(fwidth(fieldA) * 0.75, 0.002);
-          float crackA = 1.0 - smoothstep(
-            threshold - lineAA,
-            threshold + lineAA,
-            fieldA
+          // Ozone limb: a restrained cool scattering tint just inside the
+          // opaque edge. The two translucent ozone shells live in the halo
+          // above, outside the actual body silhouette.
+          vec3 ozoneLimb = mix(
+            vec3(0.20, 0.56, 1.0),
+            vec3(0.45, 0.36, 1.0),
+            0.25 * featureRand(7.0)
           );
-          float glowA = 1.0 - smoothstep(threshold, threshold * 5.5, fieldA);
-          float fieldB = abs(valueNoise(crackP * 2.7 + 9.1) - 0.48);
-          float crackB = (1.0 - smoothstep(
-            threshold * 0.7 - lineAA,
-            threshold * 0.7 + lineAA,
-            fieldB
-          )) * smoothstep(0.35, 0.85, uFeatureDetail);
-          float patchMask = smoothstep(
-            0.42,
-            0.64,
-            valueNoise(ps * 1.8 + featureRand(4.0) * 11.0)
-          );
-          float limbFade = 1.0 - smoothstep(0.82, 0.99, rr);
-          float breath = 0.72 + 0.28 * sin(
-            uTime * 0.24 + featureRand(5.0) * 6.2831853
-          );
-          float cracks = clamp(crackA + crackB * 0.55, 0.0, 1.0)
-            * patchMask * limbFade;
-          float crackGlow = glowA * patchMask * limbFade;
-          // A restrained opponent colour of the planet's own glow: warm
-          // planets open cool cracks and cool planets open warm ones. This
-          // keeps the glow geological and readable instead of adding a
-          // generic white line on top of the existing plasma veins.
-          float glowLuma = dot(uGlow, vec3(0.299, 0.587, 0.114));
-          vec3 complement = clamp(
-            vec3(glowLuma) + (vec3(glowLuma) - uGlow) * 0.90,
-            0.0,
-            1.0
-          );
-          vec3 fissureTint = mix(uRim, complement, 0.68);
-          fissureTint = mix(fissureTint, uCore, 0.18);
-          // A dark mineral halo makes the bright line legible even on already
-          // luminous regions of the base material.
-          float crackHalo = 1.0 - smoothstep(threshold, threshold * 5.5, fieldA);
-          color = mix(
-            color,
-            color * vec3(0.70, 0.74, 0.82),
-            crackHalo * patchMask * limbFade * uFeatureStrength * 0.36
-          );
-          color = mix(
-            color,
-            fissureTint,
-            cracks * uFeatureStrength * 0.84 * breath
-          );
-          color += fissureTint * crackGlow * uFeatureStrength * 0.28 * breath;
+          color += ozoneLimb * pow(limb, 1.25) * uFeatureStrength * 0.16;
         }
       }
 

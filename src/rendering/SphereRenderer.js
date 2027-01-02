@@ -18,9 +18,14 @@ import {
   SPHERE_FRAGMENT,
   SPHERE_VERTEX,
 } from './shaders.js';
-import { screenRadiusOf } from './bodyLod.js';
+import { internalDetailOf, screenRadiusOf } from './bodyLod.js';
+import {
+  BASE_SPHERE_EXTENT,
+  featureDisplayOf,
+  featureExtentOf,
+  planetFeatureDataOf,
+} from './planetFeatures.js';
 
-const EXTENT = GAME_CONFIG.rendering.sphereExtent;
 const RGB_PALETTES = PALETTE.map(paletteToRgb);
 const playerPalette = paletteToRgb(PLAYER_PALETTE);
 
@@ -30,6 +35,14 @@ function makeSphereUniforms() {
     uSeed: { value: 0, type: 'f32' },
     uKind: { value: 0, type: 'f32' },
     uEnergy: { value: 0, type: 'f32' },
+    uDetail: { value: 0, type: 'f32' },
+    uExtent: { value: BASE_SPHERE_EXTENT, type: 'f32' },
+    uHaloExtent: { value: BASE_SPHERE_EXTENT, type: 'f32' },
+    uFeature: { value: 0, type: 'f32' },
+    uFeatureSeed: { value: 0, type: 'f32' },
+    uFeatureStrength: { value: 0, type: 'f32' },
+    uFeatureSize: { value: 0, type: 'f32' },
+    uFeatureDetail: { value: 0, type: 'f32' },
     uAlpha: { value: 1, type: 'f32' },
     uCore: { value: new Float32Array(3), type: 'vec3<f32>' },
     uMid: { value: new Float32Array(3), type: 'vec3<f32>' },
@@ -52,6 +65,11 @@ export class SphereRenderer {
     this.free = [];
     this.items = [];
     this._seen = new Set();
+    this.referenceRadius = 0;
+    // Feature identity is stable for the lifetime of a body object. A new
+    // renderer or a reloaded sector simply re-derives the same value from the
+    // persisted sourceId/seed; this cache only avoids re-hashing every frame.
+    this.featureCache = new WeakMap();
 
     this.geometry = new MeshGeometry({
       positions: new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]),
@@ -111,16 +129,30 @@ export class SphereRenderer {
    * @param {Map<number, import('../physics/Body.js').Body>} bodies
    * @param {number} time simulation visual time
    * @param {{left:number,right:number,top:number,bottom:number}} visible
+   * @param {number} zoom camera zoom (pixels per world unit)
+   * @param {number} referenceRadius player's current physical radius
    */
-  sync(bodies, time, visible, zoom = 1) {
+  sync(bodies, time, visible, zoom = 1, referenceRadius = 0) {
     this._seen.clear();
+    if (referenceRadius > 0) this.referenceRadius = referenceRadius;
+    const reference = this.referenceRadius;
     const limitPad = 8;
     const minPixels = GAME_CONFIG.rendering.minSpherePixels;
 
     for (const body of bodies.values()) {
       if (!body.active) continue;
 
-      const reach = body.radius * EXTENT + limitPad;
+      if (!this.featureCache.has(body)) {
+        this.featureCache.set(body, planetFeatureDataOf(body));
+      }
+      const featureData = this.featureCache.get(body);
+      // Culling uses the largest extent the feature could draw, even while it
+      // is still fading in. The actual quad switches only once the feature has
+      // a non-zero visible strength, so the body never pays for ring geometry
+      // when the ring is below the screen-size gate.
+      const cullExtent = featureExtentOf(featureData?.feature ?? 0).extent;
+      const reach =
+        Math.max(body.radius, 0.15) * (cullExtent / BASE_SPHERE_EXTENT) + limitPad;
       if (
         body.x + reach < visible.left ||
         body.x - reach > visible.right ||
@@ -137,6 +169,15 @@ export class SphereRenderer {
       if (screenRadius < minPixels) {
         continue;
       }
+      const isEjected = body.kind === 'ejected';
+      // Ejected droplets stay compact and simple; living detail is reserved
+      // for organisms. The weight is continuous and only becomes non-zero
+      // when the body is large enough relative to the player and on screen.
+      const detail = isEjected ? 0 : internalDetailOf(body, zoom, reference);
+      const display = featureData
+        ? featureDisplayOf(featureData, screenRadius)
+        : featureDisplayOf(null, screenRadius);
+      const { extent, haloExtent } = featureExtentOf(display.feature);
 
       this._seen.add(body.id);
       let item = this.active.get(body.id);
@@ -147,7 +188,6 @@ export class SphereRenderer {
         item.kind = -1;
       }
 
-      const isEjected = body.kind === 'ejected';
       const palette =
         body.isPlayer || (isEjected && body.colorIndex < 0)
           ? playerPalette
@@ -181,7 +221,12 @@ export class SphereRenderer {
 
       const mesh = item.mesh;
       mesh.position.set(body.x, body.y);
-      mesh.scale.set(Math.max(body.radius, 0.15));
+      // vUV maps into `extent` sphere-radii. Scaling the shared unit quad by
+      // extent/base preserves the exact previous opaque body radius while the
+      // extra margin is available only to the selected feature.
+      mesh.scale.set(
+        Math.max(body.radius, 0.15) * (extent / BASE_SPHERE_EXTENT),
+      );
       mesh.zIndex = body.isPlayer
         ? 20000
         : isEjected
@@ -192,6 +237,14 @@ export class SphereRenderer {
       item.uniforms.uSeed = body.seed;
       item.uniforms.uKind = kind;
       item.uniforms.uEnergy = energy;
+      item.uniforms.uDetail = detail;
+      item.uniforms.uExtent = extent;
+      item.uniforms.uHaloExtent = haloExtent;
+      item.uniforms.uFeature = display.feature;
+      item.uniforms.uFeatureSeed = display.seed;
+      item.uniforms.uFeatureStrength = display.strength;
+      item.uniforms.uFeatureSize = display.size;
+      item.uniforms.uFeatureDetail = display.detail;
       item.uniforms.uAlpha = 1;
       item.group.update();
     }
@@ -208,6 +261,8 @@ export class SphereRenderer {
       this._release(id, item);
     }
     this._seen.clear();
+    this.referenceRadius = 0;
+    this.featureCache = new WeakMap();
   }
 
   destroy() {

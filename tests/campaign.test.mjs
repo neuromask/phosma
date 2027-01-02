@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/config/gameConfig.js';
 import { CAMPAIGN_LEVELS } from '../src/config/levels.js';
 import { Camera2D } from '../src/rendering/Camera2D.js';
+import { internalDetailOf } from '../src/rendering/bodyLod.js';
 import { radiusForMass } from '../src/physics/Body.js';
 import { MemoryWorldStore } from '../src/core/WorldPersistence.js';
 import {
@@ -452,6 +453,10 @@ test('camera zoom is continuous, radius-driven and never artificially capped', (
   const base = camera.baseZoom;
   const startMass = 20;
   const exponent = GAME_CONFIG.camera.growthExponent;
+  assert.ok(
+    Math.abs(base - camera.orbitZoom * GAME_CONFIG.camera.framingScale) < 1e-9,
+    'gameplay framing doubles the viewport-fit baseline while the menu keeps its own',
+  );
 
   for (const radiusRatio of [2, 4, 10, 100]) {
     const zoom = camera.targetZoomFor(
@@ -476,6 +481,30 @@ test('camera zoom is continuous, radius-driven and never artificially capped', (
   camera.follow(player, startMass, 0.05);
   assert.ok(camera.x > 0 && camera.y < 0, 'infinite camera is not clamped to a box');
   assert.ok(camera.zoom < base);
+});
+
+test('internal shader detail is continuous, screen-gated and grows with size', () => {
+  const reference = 36;
+  const zoom = 2.1;
+  const detail = (radius, extraZoom = zoom) =>
+    internalDetailOf({ radius }, extraZoom, reference);
+
+  assert.equal(detail(reference * 0.2), 0, 'tiny organisms keep the original shader path');
+  const medium = detail(reference);
+  const large = detail(reference * 2);
+  const giant = detail(reference * 9);
+  assert.ok(medium > 0, 'player-sized organisms receive visible internal life');
+  assert.ok(medium < large && large < giant, 'complexity rises continuously with size');
+  assert.equal(detail(reference * 30), 1, 'colossal organisms reach full complexity');
+  assert.equal(
+    detail(reference * 30, 0.001),
+    0,
+    'a body that is only a few pixels wide never pays for extra detail',
+  );
+  assert.ok(
+    detail(reference * 2, 0.5) < detail(reference * 2, zoom),
+    'the same body gains detail as its projected screen size grows',
+  );
 });
 
 test('a campaign objective is a milestone, not a final mass', () => {

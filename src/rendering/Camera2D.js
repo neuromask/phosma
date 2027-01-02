@@ -15,6 +15,7 @@ export class Camera2D {
     this.y = 0;
     this.zoom = 1;
     this.baseZoom = 1;
+    this.orbitZoom = 1;
     this.world = null;
     this.mode = 'follow';
   }
@@ -26,11 +27,16 @@ export class Camera2D {
   setViewport(width, height) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.baseZoom = clamp(
+    const viewportZoom = clamp(
       Math.min(this.width / this.config.baseWidth, this.height / this.config.baseHeight),
       this.config.minBaseZoom,
       this.config.maxBaseZoom,
     );
+    // The authored title-screen constellation keeps the original viewport fit.
+    // Gameplay frames the same world closer by a fixed multiplier; the
+    // mass-dependent growth below still scales relative to this baseline.
+    this.orbitZoom = viewportZoom;
+    this.baseZoom = viewportZoom * (this.config.framingScale ?? 1);
     if (this.world) this.clampToWorld();
   }
 
@@ -92,7 +98,7 @@ export class Camera2D {
         world.height *
         this.config.orbitOffsetY;
     const targetZoom =
-      this.baseZoom * (1.03 + 0.05 * Math.sin(time * 0.043 + 0.6));
+      this.orbitZoom * (1.03 + 0.05 * Math.sin(time * 0.043 + 0.6));
 
     if (snap || realDt <= 0) {
       this.x = targetX;

@@ -282,14 +282,20 @@ uniform float uTime;
 uniform float uSeed;
 uniform float uKind;
 uniform float uEnergy;
+uniform float uDetail;
+uniform float uExtent;
+uniform float uHaloExtent;
+uniform float uFeature;
+uniform float uFeatureSeed;
+uniform float uFeatureStrength;
+uniform float uFeatureSize;
+uniform float uFeatureDetail;
 uniform float uAlpha;
 uniform vec3 uCore;
 uniform vec3 uMid;
 uniform vec3 uEdge;
 uniform vec3 uRim;
 uniform vec3 uGlow;
-
-const float EXTENT = 1.85;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -320,25 +326,76 @@ float fbm3(vec2 p) {
   return value;
 }
 
+// Per-planet feature variation, independent from the base-material seed. A
+// stable 0..1 seed plus a small channel number gives every planet its own ring
+// tilt, storm position or belt frequency without any runtime randomness.
+float featureRand(float channel) {
+  return hash21(
+    vec2(
+      uFeatureSeed * 119.3 + channel * 1.37,
+      uFeatureSeed * 53.7 - channel * 2.11
+    )
+  );
+}
+
 void main() {
-  vec2 p = (vUV * 2.0 - 1.0) * EXTENT;
+  vec2 p = (vUV * 2.0 - 1.0) * uExtent;
   float r = length(p);
-  float inside = 1.0 - smoothstep(0.975, 1.005, r);
+  // Screen-space coverage only. The previous 0.03-sphere-radius feather was
+  // multiplied by the body's pixel radius, so a large planet received a wide
+  // blurred edge. fwidth(r) is the change in r across one screen pixel, which
+  // keeps this transition at roughly one pixel at every zoom and body size.
+  float edge = max(fwidth(r), 1e-5);
+  float inside = 1.0 - smoothstep(1.0 - edge * 0.55, 1.0 + edge * 0.55, r);
 
   // Outer glow belongs to the same quad and the same draw call as the body.
-  float h = max(r - 1.0, 0.0) / (EXTENT - 1.0);
+  float h = max(r - 1.0, 0.0) / max(uHaloExtent - 1.0, 0.001);
   float halo = pow(max(1.0 - h, 0.0), 2.9);
   float haloStrength = mix(0.43, 0.56, step(1.5, uKind))
     + 0.05 * step(0.5, uKind) * (1.0 - step(1.5, uKind))
     + 0.18 * uEnergy;
   haloStrength *= 0.94 + 0.06 * sin(uTime * 0.85 + uSeed * 31.0);
-  vec3 glowColor = uGlow * halo * haloStrength;
   float glowAlpha = clamp(halo * haloStrength, 0.0, 1.0);
+  vec3 glowColor = uGlow * halo * haloStrength;
+
+  // Distinctive atmosphere: extra layered scattering outside the opaque
+  // silhouette. It is composited into the halo only, never into the body, so
+  // the planet's edge stays crisp. The shader branch is skipped entirely for
+  // all other features and for bodies below their screen-size gate.
+  if (uFeature > 2.5 && uFeature < 3.5 && uFeatureStrength > 0.001) {
+    float outDist = max(r - 1.0, 0.0);
+    float angle = atan(p.y, p.x + 1e-4);
+    float flowA = 0.5 + 0.5 * sin(
+      angle * 3.0 + uTime * 0.045 + featureRand(1.0) * 6.2831853
+      + sin(angle * 2.0 + uTime * 0.021) * 1.25
+    );
+    float flowB = 0.5 + 0.5 * sin(
+      angle * 5.0 - uTime * 0.034 + featureRand(2.0) * 6.2831853
+    );
+    float rim = exp(-pow(outDist / 0.026, 2.0));
+    float layerA = exp(-outDist * 7.0) * (0.36 + 0.44 * flowA);
+    float layerB = exp(-outDist * 2.8) * (0.22 + 0.30 * flowB);
+    float veil = exp(-outDist * 1.55)
+      * smoothstep(0.35, 0.82, uFeatureDetail) * 0.16;
+    float atmosphere = (rim * 0.66 + layerA * 0.48 + layerB * 0.26 + veil)
+      * uFeatureStrength;
+    vec3 atmTint = mix(mix(uRim, uGlow, 0.5), vec3(0.32, 0.58, 0.95), 0.32);
+    atmTint = mix(atmTint, vec3(0.76, 0.48, 0.94), 0.18 * featureRand(3.0));
+    // Keep the halo colour restrained by pulling it slightly toward neutral.
+    atmTint = mix(atmTint, vec3(dot(atmTint, vec3(0.299, 0.587, 0.114))), 0.18);
+    // Composite the atmosphere over the existing halo in premultiplied space,
+    // then convert back to the un-premultiplied form used by the body mix.
+    float baseHaloAlpha = glowAlpha;
+    vec3 haloPremult = glowColor * baseHaloAlpha;
+    haloPremult = haloPremult * (1.0 - atmosphere) + atmTint * atmosphere;
+    glowAlpha = baseHaloAlpha * (1.0 - atmosphere) + atmosphere;
+    glowColor = haloPremult / max(glowAlpha, 1e-4);
+  }
 
   vec3 color = glowColor;
   float alpha = glowAlpha;
 
-  if (r < 1.015) {
+  if (inside > 0.001) {
     vec2 ps = clamp(p, vec2(-1.0), vec2(1.0));
     float rr = length(ps);
     float z = sqrt(max(0.0, 1.0 - rr * rr));
@@ -353,6 +410,10 @@ void main() {
     vec2 q = ps * 2.25 + vec2(phase * 0.37, phase * 0.21);
     float t = uTime;
     float nucleus = exp(-dot(ps, ps) * 3.0);
+    // Large bodies trade part of the old enlarged-highlight look for the
+    // structured, breathing interior below. Small bodies keep the original
+    // highlight exactly; the blend is continuous in uDetail.
+    float largeSmooth = smoothstep(0.20, 0.80, uDetail);
     vec3 halfVector = normalize(lightDir + viewDir);
     float specular = pow(max(dot(normal, halfVector), 0.0), 46.0);
     float broad = pow(max(dot(normal, normalize(vec3(-0.25, -0.35, 0.90))), 0.0), 10.0);
@@ -374,9 +435,310 @@ void main() {
       color += uRim * limb * 0.50;
       color += uRim * limb * (0.5 + 0.5 * sin(atan(ps.y, ps.x) * 3.0 + t * 0.5 + phase + f1 * 4.0)) * 0.14;
       color *= 0.82 + 0.30 * wrap;
-      color += uCore * nucleus * (0.20 + 0.22 * f1);
-      color += vec3(1.0, 0.96, 0.90) * specular * 0.80;
-      color += uRim * broad * 0.10;
+      color += uCore * nucleus * (0.20 + 0.22 * f1) * (1.0 - 0.65 * largeSmooth);
+      color += vec3(1.0, 0.96, 0.90) * specular * 0.80 * (1.0 - 0.65 * largeSmooth);
+      color += uRim * broad * 0.10 * (1.0 - 0.35 * largeSmooth);
+
+      // Continuous, size-driven internal life. uDetail comes from the body's
+      // radius relative to the player's current radius and from its projected
+      // screen radius, so tiny or sub-pixel organisms keep the original path
+      // and cost. Each gate only fades new work in; nothing switches abruptly.
+      float living = smoothstep(0.02, 0.45, uDetail);
+      float livingCore = smoothstep(0.10, 0.48, uDetail);
+      float livingDeep = smoothstep(0.30, 0.85, uDetail);
+      float livingInclusions = smoothstep(0.48, 0.72, uDetail);
+
+      if (uDetail > 0.02) {
+        // Wide translucent currents reuse the two noise fields computed above.
+        // No additional fbm is evaluated for the flow itself. Mixing toward a
+        // tinted plasma keeps the currents readable even in already bright
+        // regions, where additive light would simply clip to white.
+        float current = smoothstep(0.30, 0.78, f1 * 0.72 + f2 * 0.28);
+        float deepCurrent = smoothstep(0.44, 0.84, f2 * 0.65 + f1 * 0.35);
+        float interior = 1.0 - smoothstep(0.55, 1.0, rr) * 0.55;
+        float wrapFlow = 0.34 + 0.66 * wrap;
+        vec3 flowTint = mix(uMid, uRim, 0.55);
+        vec3 layerTint = mix(uEdge, uMid, 0.55);
+        color = mix(color, flowTint, current * living * interior * wrapFlow * 0.26);
+        color = mix(color, layerTint, deepCurrent * living * interior * wrapFlow * 0.17);
+        color += flowTint * current * living * interior * wrapFlow * 0.05;
+      }
+
+      if (uDetail > 0.10) {
+        // A soft, breathing nucleus. The 0.30-0.43 rad/s breath gives roughly
+        // 15-21 s periods, slow enough to read as breathing rather than blinking.
+        float coreSeedA = hash21(vec2(phase, 7.31));
+        float coreSeedB = hash21(vec2(phase, 3.17));
+        vec2 coreDrift = vec2(
+          sin(t * (0.045 + 0.028 * coreSeedA) + phase),
+          cos(t * (0.039 + 0.022 * coreSeedB) + phase * 1.7)
+        ) * (0.045 + 0.035 * coreSeedB);
+        vec2 coreP = ps - coreDrift;
+        coreP.y /= 0.78 + 0.34 * coreSeedA;
+        float coreShape = 0.72 + 0.28 * f1;
+        float core = exp(-dot(coreP, coreP) * (8.2 + 2.6 * coreSeedA)) * coreShape;
+        float breath = 0.72 + 0.28 * sin(t * (0.30 + 0.13 * coreSeedB) + phase * 1.9);
+        float playerCore = (uKind > 0.5 && uKind < 1.5) ? 1.18 : 1.0;
+        vec3 coreTint = mix(uCore, uRim, 0.40);
+        if (uKind > 0.5 && uKind < 1.5) {
+          // The player's breathing core keeps the warm heart identity while
+          // nearby organisms stay tinted by their own palette.
+          coreTint = mix(coreTint, vec3(1.0, 0.68, 0.36), 0.45);
+        }
+        float coreStrength = core * livingCore * breath * playerCore;
+        color = mix(color, coreTint, clamp(coreStrength * 0.34, 0.0, 0.55));
+        color += coreTint * coreStrength * 0.055;
+      }
+
+      if (uDetail > 0.30) {
+        // The largest organisms grow a few slow filaments plus (above 0.48)
+        // drifting inclusions. Everything is sphere-local and fades before the
+        // membrane, so the structures can never leave the silhouette.
+        float contained = 1.0 - smoothstep(0.74, 0.99, rr);
+        float ridge = 1.0 - abs(2.0 * (f1 * 0.35 + f2 * 0.65) - 1.0);
+        float filament = pow(clamp(ridge, 0.0, 1.0), 6.0);
+        float angle = atan(ps.y, ps.x);
+        float lobes = 2.0 + floor(hash21(vec2(phase, 11.9)) * 3.0);
+        float swirl = 0.5 + 0.5 * cos(
+          angle * lobes + log(rr + 0.12) * 4.2 + t * 0.032 + f1 * 3.4 + phase
+        );
+        float spiral = pow(swirl, 5.0);
+        vec3 filamentTint = mix(uRim, uCore, 0.30);
+        float filamentAmount = clamp(filament * 0.36 + spiral * 0.18, 0.0, 0.55);
+        color = mix(color, filamentTint, filamentAmount * livingDeep * contained);
+        color += uRim * (filament * 0.08 + spiral * 0.045)
+          * livingDeep * contained * (0.35 + 0.65 * wrap);
+
+        if (uDetail > 0.48) {
+          vec2 incP = ps * 2.8
+            + vec2(phase * 0.37, phase * 0.19)
+            + vec2(t * 0.010, t * 0.007);
+          vec2 incCell = floor(incP);
+          vec2 incF = fract(incP) - 0.5;
+          vec2 incRnd = vec2(
+            hash21(incCell + phase),
+            hash21(incCell + phase + 19.7)
+          );
+          float incPresent = step(0.83, incRnd.x);
+          vec2 incPos = (incRnd - 0.5) * 0.5
+            + 0.07 * vec2(
+              sin(t * 0.05 + incRnd.y * 6.2831853),
+              cos(t * 0.043 + incRnd.x * 6.2831853)
+          );
+          float inc = smoothstep(0.15, 0.0, length(incF - incPos)) * incPresent;
+          vec3 incTint = mix(uCore, uRim, 0.45);
+          color = mix(
+            color,
+            incTint,
+            clamp(inc * livingDeep * livingInclusions * contained * 0.55, 0.0, 0.55)
+          );
+        }
+      }
+
+      // One primary planetary feature per eligible planet. The selected
+      // feature is a surface effect in sphere-local coordinates; it never
+      // changes the silhouette or the physical body. Branches are uniform for
+      // the whole draw call, so small planets and other feature classes do not
+      // evaluate these paths.
+      if (uFeatureStrength > 0.001) {
+        if (uFeature > 1.5 && uFeature < 2.5) {
+          // Giant atmospheric storm: one slow cyclonic vortex attached to a
+          // fixed surface location, with several curved cloud bands.
+          float stormAngle = featureRand(1.0) * 6.2831853;
+          float stormDistance = mix(0.16, 0.40, featureRand(2.0));
+          vec2 stormCenter = vec2(cos(stormAngle), sin(stormAngle)) * stormDistance;
+          float stormRadius = mix(0.40, 0.62, uFeatureSize);
+          vec2 stormDelta = ps - stormCenter;
+          float stormDist = length(stormDelta);
+          if (stormDist < stormRadius * 1.80) {
+            float falloff = 1.0 - smoothstep(
+              stormRadius * 0.58,
+              stormRadius * 1.72,
+              stormDist
+            );
+            float swirlAngle = atan(stormDelta.y, stormDelta.x + 1e-4);
+            float wind = uTime * mix(0.034, 0.058, featureRand(3.0));
+            float winding = swirlAngle
+              + log(stormDist + 0.09) * mix(1.8, 3.3, featureRand(4.0))
+              - wind;
+            float bandA = 0.5 + 0.5 * sin(
+              winding * 3.0 + featureRand(5.0) * 6.2831853
+            );
+            float bandB = 0.5 + 0.5 * sin(
+              winding * 5.0 - uTime * 0.021 + featureRand(6.0) * 6.2831853
+            );
+            float clouds = pow(
+              clamp(bandA * 0.64 + bandB * 0.36, 0.0, 1.0),
+              1.55
+            );
+            float eye = exp(-pow(stormDist / (stormRadius * 0.17), 2.0));
+            float eyewall = exp(-pow(
+              (stormDist - stormRadius * 0.30) / (stormRadius * 0.12),
+              2.0
+            ));
+            float outerWall = exp(-pow(
+              (stormDist - stormRadius * 0.82) / (stormRadius * 0.14),
+              2.0
+            ));
+            float variation = 0.62 + 0.38 * (f1 * 0.64 + f2 * 0.36);
+            vec3 stormLight = mix(uCore, uRim, 0.34);
+            vec3 stormDark = mix(uEdge, uMid, 0.34);
+            // The whole vortex has a darker body, with a dark eye and brighter
+            // spiral cloud lanes. This gives the storm a readable circular
+            // structure even against the already bright base plasma.
+            color = mix(
+              color,
+              stormDark,
+              falloff * uFeatureStrength * 0.30
+            );
+            color = mix(
+              color,
+              stormDark,
+              falloff * (1.0 - clouds) * uFeatureStrength * 0.24
+            );
+            color = mix(
+              color,
+              stormLight,
+              falloff * clouds * variation * uFeatureStrength * 0.52
+            );
+            color = mix(color, stormDark, eye * uFeatureStrength * 0.30);
+            color = mix(color, stormLight, eyewall * uFeatureStrength * 0.22);
+            color = mix(color, stormDark, outerWall * uFeatureStrength * 0.16);
+            if (uFeatureDetail > 0.35) {
+              float fineBands = 0.5 + 0.5 * sin(
+                winding * 7.0 + f1 * 2.8 - uTime * 0.013
+              );
+              color += stormLight * pow(fineBands, 3.0) * falloff
+                * uFeatureStrength * 0.085
+                * smoothstep(0.35, 0.82, uFeatureDetail);
+            }
+          }
+        } else if (uFeature > 2.5 && uFeature < 3.5) {
+          // The external layers live in the halo above. Inside the solid body
+          // only a restrained limb tint is added, keeping the silhouette
+          // opaque and bringing the atmosphere color onto the surface.
+          vec3 innerTint = mix(mix(uRim, uGlow, 0.55), vec3(0.32, 0.58, 0.95), 0.30);
+          color += innerTint * pow(limb, 1.35) * uFeatureStrength * 0.22;
+        } else if (uFeature > 4.5 && uFeature < 5.5) {
+          // Gas giant cloud belts: broad, smoothly blended bands around a
+          // mostly vertical axis. Each layer samples its flow at a slightly
+          // different speed, driven by the same slow simulation clock.
+          float beltAxisX = mix(-0.34, 0.34, featureRand(1.0));
+          vec3 beltAxis = normalize(vec3(beltAxisX, 1.0, 0.38));
+          vec3 beltU = normalize(cross(beltAxis, vec3(0.0, 0.0, 1.0)));
+          vec3 beltV = cross(beltAxis, beltU);
+          float beltLatitude = dot(normal, beltAxis);
+          vec2 equator = vec2(dot(normal, beltU), dot(normal, beltV));
+          float flowA = valueNoise(
+            equator * 2.6
+            + vec2(uTime * 0.018, -uTime * 0.012)
+            + featureRand(2.0) * 13.7
+          );
+          float flowB = valueNoise(
+            equator * 4.3
+            + vec2(-uTime * 0.014, uTime * 0.010)
+            + featureRand(3.0) * 7.3
+          );
+          float warp = (flowA - 0.5) * 0.62 + (f1 - 0.5) * 0.30;
+          float cycles = mix(5.5, 9.0, uFeatureSize);
+          float beltPhase = featureRand(4.0) * 6.2831853;
+          float bandA = 0.5 + 0.5 * sin(
+            beltLatitude * cycles * 2.0 + beltPhase + warp + uTime * 0.007
+          );
+          float bandB = 0.5 + 0.5 * sin(
+            beltLatitude * cycles * 3.4 - beltPhase * 1.3
+            - warp * 0.6 + uTime * 0.012
+          );
+          float bandC = 0.5 + 0.5 * sin(
+            beltLatitude * cycles * 5.2 + beltPhase * 0.7
+            + flowB * 1.7 + uTime * 0.009
+          );
+          float broadBand = smoothstep(0.22, 0.85, bandA);
+          float midBand = smoothstep(0.28, 0.88, bandB);
+          float fineBand = smoothstep(0.35, 0.90, bandC)
+            * smoothstep(0.25, 0.80, uFeatureDetail);
+          float zonal = 0.5 + 0.5 * sin(
+            beltLatitude * 2.1 + beltPhase * 0.5 + flowA * 0.8 + uTime * 0.006
+          );
+          vec3 tintA = mix(uMid, uCore, 0.42);
+          vec3 tintB = mix(uEdge, uMid, 0.55);
+          vec3 tintC = mix(uRim, uMid, 0.40);
+          color = mix(
+            color,
+            tintA,
+            broadBand * uFeatureStrength * 0.38 * (0.60 + 0.40 * zonal)
+          );
+          color = mix(color, tintB, midBand * uFeatureStrength * 0.23);
+          color += tintC * fineBand * uFeatureStrength * 0.07;
+          color = mix(
+            color,
+            tintB,
+            smoothstep(0.50, 0.90, zonal) * uFeatureStrength * 0.11
+          );
+        } else if (uFeature > 5.5) {
+          // Glowing tectonic fissures: a static branched contour network on
+          // the surface, restricted to a few patches, with only brightness
+          // breathing over time. fwidth keeps the threshold soft at the pixel
+          // level without making the cracks look like a grid.
+          vec2 crackP = ps * mix(2.4, 3.4, uFeatureSize)
+            + vec2(featureRand(1.0) * 23.1, featureRand(2.0) * 17.3);
+          float nA = valueNoise(crackP + 1.7);
+          float nB = valueNoise(crackP * 1.9 - 4.2);
+          float fieldA = abs(nA * 0.62 + nB * 0.38 - 0.5);
+          float threshold = mix(0.028, 0.040, featureRand(3.0));
+          float lineAA = max(fwidth(fieldA) * 0.75, 0.002);
+          float crackA = 1.0 - smoothstep(
+            threshold - lineAA,
+            threshold + lineAA,
+            fieldA
+          );
+          float glowA = 1.0 - smoothstep(threshold, threshold * 5.5, fieldA);
+          float fieldB = abs(valueNoise(crackP * 2.7 + 9.1) - 0.48);
+          float crackB = (1.0 - smoothstep(
+            threshold * 0.7 - lineAA,
+            threshold * 0.7 + lineAA,
+            fieldB
+          )) * smoothstep(0.35, 0.85, uFeatureDetail);
+          float patchMask = smoothstep(
+            0.42,
+            0.64,
+            valueNoise(ps * 1.8 + featureRand(4.0) * 11.0)
+          );
+          float limbFade = 1.0 - smoothstep(0.82, 0.99, rr);
+          float breath = 0.72 + 0.28 * sin(
+            uTime * 0.24 + featureRand(5.0) * 6.2831853
+          );
+          float cracks = clamp(crackA + crackB * 0.55, 0.0, 1.0)
+            * patchMask * limbFade;
+          float crackGlow = glowA * patchMask * limbFade;
+          // A restrained opponent colour of the planet's own glow: warm
+          // planets open cool cracks and cool planets open warm ones. This
+          // keeps the glow geological and readable instead of adding a
+          // generic white line on top of the existing plasma veins.
+          float glowLuma = dot(uGlow, vec3(0.299, 0.587, 0.114));
+          vec3 complement = clamp(
+            vec3(glowLuma) + (vec3(glowLuma) - uGlow) * 0.90,
+            0.0,
+            1.0
+          );
+          vec3 fissureTint = mix(uRim, complement, 0.68);
+          fissureTint = mix(fissureTint, uCore, 0.18);
+          // A dark mineral halo makes the bright line legible even on already
+          // luminous regions of the base material.
+          float crackHalo = 1.0 - smoothstep(threshold, threshold * 5.5, fieldA);
+          color = mix(
+            color,
+            color * vec3(0.70, 0.74, 0.82),
+            crackHalo * patchMask * limbFade * uFeatureStrength * 0.36
+          );
+          color = mix(
+            color,
+            fissureTint,
+            cracks * uFeatureStrength * 0.84 * breath
+          );
+          color += fissureTint * crackGlow * uFeatureStrength * 0.28 * breath;
+        }
+      }
 
       if (uKind > 0.5 && uKind < 1.5) {
         // The player's warm inner heart sits inside cooler, brighter plasma.
@@ -402,6 +764,93 @@ void main() {
     color = mix(glowColor, bodyColor, inside);
   }
 
-  finalColor = vec4(color * uAlpha, clamp(alpha * uAlpha, 0.0, 1.0));
+  // Composite the selected feature over the already resolved body/halo. Most
+  // features are surface-local and have been blended inside the body branch;
+  // rings are a separate plane that can sit in front of the sphere, outside
+  // it, or disappear behind it.
+  float outAlpha = clamp(alpha, 0.0, 1.0);
+  vec3 outPremult = color * outAlpha;
+
+  if (uFeature > 0.5 && uFeature < 1.5 && uFeatureStrength > 0.001) {
+    float ringRoll = featureRand(1.0) * 6.2831853;
+    float ringCos = mix(0.20, 0.62, featureRand(2.0));
+    float ringSin = sqrt(max(0.0, 1.0 - ringCos * ringCos));
+    vec2 ringU = vec2(cos(ringRoll), sin(ringRoll));
+    vec2 ringV = vec2(-ringU.y, ringU.x);
+    float ringMajor = dot(p, ringU);
+    float ringMinor = dot(p, ringV);
+    // True radius in the tilted ring plane. The screen-plane minor axis is
+    // foreshortened by ringCos; the corresponding depth below the camera is
+    // ringMinor * tan(inclination).
+    float planeRadius = length(vec2(ringMajor, ringMinor / ringCos));
+    float innerRadius = mix(1.26, 1.42, featureRand(3.0));
+    float ringWidth = mix(0.50, 1.18, uFeatureSize)
+      * (0.88 + 0.24 * featureRand(4.0));
+    float ringQ = (planeRadius - innerRadius) / ringWidth;
+
+    if (ringQ > -0.08 && ringQ < 1.08) {
+      float radialEdge = smoothstep(-0.018, 0.06, ringQ)
+        * (1.0 - smoothstep(0.92, 1.03, ringQ));
+      float ringPhase = featureRand(5.0) * 6.2831853;
+      float bandA = 0.5 + 0.5 * sin(
+        ringQ * 6.2831853 * (4.0 + 2.0 * featureRand(6.0)) + ringPhase
+      );
+      float bandB = 0.5 + 0.5 * sin(
+        ringQ * 6.2831853 * (11.0 + 4.0 * featureRand(7.0)) - ringPhase * 1.7
+      );
+      float detailGate = smoothstep(0.25, 0.85, uFeatureDetail);
+      float density = radialEdge * (
+        0.62 + 0.20 * bandA + 0.12 * bandB * detailGate
+      );
+      // Two narrow, deterministic gaps. They fade in with projected detail so
+      // a distant ring remains a clean band rather than sparkling.
+      float gapA = exp(-pow(
+        (ringQ - (0.27 + 0.11 * featureRand(8.0))) / 0.030,
+        2.0
+      ));
+      float gapB = exp(-pow(
+        (ringQ - (0.63 + 0.15 * featureRand(9.0))) / 0.045,
+        2.0
+      ));
+      density *= 1.0 - (gapA * 0.74 + gapB * 0.42) * detailGate;
+      float ringAngle = atan(ringMinor / ringCos, ringMajor + 1e-4);
+      density *= 0.82 + 0.18 * sin(
+        ringAngle * (2.4 + 1.2 * featureRand(10.0))
+        + ringPhase + uTime * 0.008
+      );
+
+      float opacity = 0.42 + 0.24 * featureRand(11.0);
+      float ringAlpha = clamp(
+        density * opacity * uFeatureStrength,
+        0.0,
+        0.72
+      );
+
+      // The ring is a flat plane through the planet's centre. A fragment that
+      // falls inside the sphere's silhouette is only reached by the front half
+      // of the ring; the rear half is hidden behind the opaque sphere.
+      float zSphere = sqrt(max(0.0, 1.0 - r * r));
+      float zRing = ringMinor * (ringSin / ringCos);
+      float frontMask = r >= 1.0
+        ? 1.0
+        : smoothstep(-0.006, 0.006, zRing - zSphere);
+      ringAlpha *= frontMask;
+
+      vec3 ringTint = mix(uRim, uCore, 0.50);
+      ringTint = mix(ringTint, uMid, 0.28);
+      ringTint = mix(ringTint, vec3(0.64, 0.68, 0.78), 0.38);
+      ringTint *= 0.80 + 0.20 * bandA;
+      // Subtle lighting across the inclined plane: the rear half is quieter.
+      ringTint *= 0.70 + 0.30 * smoothstep(-0.25, 0.25, zRing);
+
+      outPremult = outPremult * (1.0 - ringAlpha) + ringTint * ringAlpha;
+      outAlpha = outAlpha * (1.0 - ringAlpha) + ringAlpha;
+    }
+  }
+
+  finalColor = vec4(
+    outPremult * uAlpha,
+    clamp(outAlpha * uAlpha, 0.0, 1.0)
+  );
 }
 `;

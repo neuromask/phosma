@@ -20,9 +20,10 @@ Verification entry points:
 ```bash
 npm test
 npm run test:browser
+npm run capture:features
 ```
 
-`npm test` runs 39 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`.
+`npm test` runs 50 deterministic in-process checks. `npm run test:browser` drives the production bundle through Chrome/Edge via Playwright Core and currently covers the menu, infinite campaign start, telemetry, ejection, pause/settings, live EN/RU switching, IndexedDB save → reload → continue, victory continuation, Zen respawn and mobile touch input. Screenshots are written to `artifacts/`. After a build, `npm run capture:features` frames the five features, a medium cluster, a colossal planet and the before/after edge reference in the real game renderer.
 
 ## Architecture at a glance
 
@@ -53,6 +54,8 @@ src/
     Renderer.js              world container, camera, aggregate + sphere + effects layers
     Camera2D.js              continuous radius-driven zoom, follow, rebase-safe projection
     SphereRenderer.js        pooled full-shader sphere meshes for every visible planet
+    bodyLod.js               screen-radius visibility and continuous internal-detail weight
+    planetFeatures.js        deterministic one-feature identity and screen-size gating
     AggregateRenderer.js     visual-only far/sub-pixel population haze
     Background.js/shaders.js procedural cosmos and volumetric sphere shader
     Effects.js               pooled particles, absorption streams, trails
@@ -234,11 +237,11 @@ Ejected droplets remain real physical bodies. The player's mass cost, cooldown, 
 The camera's zoom is continuous:
 
 ```text
-zoom = baseZoom × (startMass / currentMass) ^ 0.4
-     = baseZoom × (startRadius / currentRadius) ^ 0.8
+zoom = viewportZoom × framingScale × (startMass / currentMass) ^ 0.4
+     = viewportZoom × framingScale × (startRadius / currentRadius) ^ 0.8
 ```
 
-The zoom is purely visual; physics reads neither camera zoom nor projection. The previous exponential smoothing, follow rate, look-ahead and orbit-mode menu behaviour are preserved. There is no hard upper zoom cap and only a tiny floating-point safety floor (`1e-9`); a player that shrinks zooms in, and a player that grows zooms out across thousands of times its starting radius. The decorative floor is not an organism size cap.
+`viewportZoom` is the viewport fit. `Camera2D` stores the gameplay baseline as `baseZoom = viewportZoom × framingScale` and keeps the unframed `orbitZoom` for the title screen. `framingScale` is `2.0` for gameplay, so the player and the whole streamed ecosystem are presented twice as large without changing any physical radius, mass, collision, sector or save data. The title-screen orbit keeps the viewport fit without the framing multiplier. The mass-dependent growth term is untouched: a player that shrinks still zooms in, and a player that grows still zooms out across thousands of times its starting radius. The zoom is purely visual; physics reads neither camera zoom nor projection. The previous exponential smoothing, follow rate, look-ahead and orbit-mode menu behaviour are preserved. There is no hard upper zoom cap and only a tiny floating-point safety floor (`1e-9`). The decorative floor is not an organism size cap.
 
 Render LOD:
 
@@ -247,6 +250,25 @@ Render LOD:
 - **Macro aggregates** when the visible window exceeds 720 sectors, using a coarse deterministic grid. This is visual only.
 
 The aggregate layer sits behind the pooled sphere meshes. It is rebuilt each frame from sector plans and cached blueprints (LRU up to 1024 plans). Aggregate instances are pooled; no new geometry, material or GPU resource is created per frame.
+
+### Living interiors
+
+The shared sphere shader accepts a continuous per-body `uDetail` weight computed from the body's radius relative to the player's current radius and from its projected screen radius. Tiny and sub-pixel organisms keep the original shader path. Player-sized organisms fade in wider translucent currents and a slowly breathing core (roughly 15–21 s periods); large organisms additionally gain slow internal filaments and sparse drifting inclusions, all evaluated in sphere-local GLSL and faded before the membrane. The player's core is slightly more expressive and keeps a warm identity. Detail gates are smooth and placed behind uniform branches, so extra noise and hash work is only paid for where it is visible. No extra draw call, display object, geometry or particle system is created per organism.
+
+### Planetary identity
+
+Each generated body with tier `medium` or larger receives exactly one primary feature. The selection is a weighted hash of the body's persisted `sourceId` and `seed` (`planetFeatures.js`), with five equal weights of 20%: rings, storm, atmosphere, belts and fissures. Because both identifiers already stream, persist and regenerate deterministically, the feature survives sector unload/reload, save/continue, browser refresh, zoom changes and renderer recreation without a save migration. The player, ejected droplets and small tiers keep the original path. The title-screen ambient field has no persisted tiers; its larger bodies use a deterministic fallback classification against the fixed world reference mass, while sub-medium ambient bodies stay on the base path.
+
+The five features are shared-shader surface programs or, for rings, a tilted ring plane composited inside the same sphere mesh:
+
+- **rings** use a shared unit quad with a per-body extent and front/back depth against the opaque sphere; no extra mesh or draw call is created;
+- **storm and belts** are sphere-local 3D patterns evaluated in the existing sphere shader;
+- **distinctive atmosphere** adds layered external scattering to the halo only, leaving the body silhouette opaque;
+- **fissures** are a static contour network with fwidth-antialiased edges and breathing brightness.
+
+Feature structure scales with the planet's physical size class, and feature visibility/detail fades with projected screen radius. Below each feature's screen gate the shader branch is skipped; the body does not request the larger ring/atmosphere quad while a feature is invisible. Feature identity is cached per body object (WeakMap) to avoid re-hashing, while material, geometry, shader program and draw count remain shared.
+
+The sphere silhouette now uses `fwidth(r)` to keep its antialiasing transition near one screen pixel at every zoom. The previous `smoothstep(0.975, 1.005, r)` was expressed in sphere-radius units, so its edge feather grew with projected radius and made large planets look blurred. The halo and atmosphere remain separate layers outside the opaque body.
 
 The sphere layer, background, effects and aggregate layer all use the same camera transform. During a floating-origin rebase, camera and free particles shift with the world; sphere positions come from body data each frame.
 
@@ -284,9 +306,10 @@ The ambient menu scene remains an authored, finite, non-interactive field behind
 
 Current checks:
 
-- 39 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, debug-flow override, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
+- 50 deterministic unit tests: area-derived mass, spatial hash correctness, ejection equations, momentum conservation, absorption, multi-victim feeding, player absorption-feedback gating, inertia, speed ceilings, debug-flow override, infinite campaign density, deterministic sector regeneration, mass hierarchy tail, growth unlocks, floating-origin geometry, streaming bounds, wide-viewport physics-bubble regression, full-screen planet streaming at mass 17,000, consumed-sector persistence after unload/revisit, save/load round-trip, continuous camera, framing scale, internal shader detail, deterministic planetary feature identity/weights/size gating, feature stability across sector unload and save/continue, sphere silhouette coverage, milestone continuation, Zen respawn, ambient scene, settings/progress and bilingual dictionary parity.
 - A hardware-GPU probe at mass 200 on a 1920×1080 viewport showed that the actual cliff was simulation scope, not the planet shader: the old viewport-driven logic promoted 25 sectors to full physics. Capping the active bubble by the player's physical radius reduced resident bodies from about 4,600 to about 2,400 and active sectors from 25 to 9; an uncapped 2×-flow stress run rose from roughly 48 fps to roughly 776 fps on an RTX 5080.
 - At mass 17,000 in a 1440×900 view, the old fixed near ring left only a small 5×5 square of detailed planets. The view-following render ring now loads 13×13 sectors (169 sectors, about 17,000 bodies, ~6,600 visible) while the active physics bubble stays at 9 sectors. Every visible planet above the sub-pixel threshold is a full shader mesh (about 3,300 meshes, zero planet sprites); a 3-second run measured about 117 fps on an RTX 5080 and about 100 fps on the integrated AMD Radeon.
+- Those hardware FPS and sector-count probes predate the 2× gameplay framing multiplier. The closer view covers a quarter of the world area at a given mass and therefore requests a smaller view-following ring (about 7×7 around mass 17,000 at 1440×900), while the physics bubble and render LOD rules are unchanged. No new hardware FPS claim is made for this visual pass; the software-rendered browser smoke is a correctness check, not a benchmark.
 - browser smoke: described at the top of this file. It uses the production `dist/` build and Chrome/Edge; headless software WebGL is sufficient for correctness checks, not a hardware benchmark.
 - production build: `npm run build` with Vite 8.4.6 and PixiJS 8.24.0.
 

@@ -136,6 +136,7 @@ export class Renderer {
       visualTime,
       this.camera.getVisibleRect(64),
       this.camera.zoom,
+      simulation.player?.radius ?? 0,
     );
     const aggregates = simulation.sectorManager
       ? simulation.sectorManager.getVisualAggregates(

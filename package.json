@@ -22,6 +22,7 @@
     "test": "node scripts/run-tests.mjs",
     "test:balance": "node scripts/playthrough.mjs",
     "test:browser": "node scripts/smoke.mjs",
+    "capture:features": "node scripts/capture-planetary-features.mjs",
     "probe:movement": "node scripts/movement-probe.mjs"
   },
   "dependencies": {

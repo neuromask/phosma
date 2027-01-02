@@ -255,7 +255,20 @@ async function desktopJourney(page) {
   await page.evaluate(() => {
     window.__PHOSMA_DEBUG__.game.simulation.player.setMass(4000);
   });
-  await page.waitForTimeout(4500);
+  // The software WebGL renderer is not a frame-rate benchmark. Wait for the
+  // actual zoom/aggregate conditions instead of assuming a fixed real-time
+  // budget; the checks below remain just as strict.
+  await page.waitForFunction(
+    () => {
+      const debug = window.__PHOSMA_DEBUG__;
+      return (
+        debug.renderer.camera.zoom < 0.5 &&
+        debug.renderer.aggregateRenderer.active.length > 0
+      );
+    },
+    null,
+    { timeout: 15000 },
+  );
   const zoomed = await page.evaluate(() => ({
     zoom: window.__PHOSMA_DEBUG__.game.renderer.camera.zoom,
     aggregates: window.__PHOSMA_DEBUG__.game.renderer.aggregateRenderer.active.length,

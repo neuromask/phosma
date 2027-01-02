@@ -236,6 +236,12 @@ export const GAME_CONFIG = Object.freeze({
     baseHeight: 760,
     minBaseZoom: 0.42,
     maxBaseZoom: 1.05,
+    // Gameplay framing multiplier applied on top of the viewport-fit baseZoom.
+    // 2.0 presents the same physical world twice as large on screen: the player,
+    // its neighbours and the streaming ecosystem all grow together, while the
+    // mass/radius-driven zoom below is untouched. The title-screen orbit keeps
+    // its own viewport-fit framing and is not affected by this value.
+    framingScale: 2.0,
     // zoom = baseZoom * (initialRadius / currentRadius) ^ growthExponent.
     // 0.8 gives ~1.74x wider view at 2x radius, 3.03x at 4x radius and
     // 6.31x at 10x radius. The hierarchy is continuous and unbounded; the

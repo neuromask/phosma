@@ -5,4 +5,5 @@
  */
 import '../tests/physics.test.mjs';
 import '../tests/campaign.test.mjs';
+import '../tests/planet-features.test.mjs';
 import '../tests/localization-state.test.mjs';

@@ -386,15 +386,6 @@ export class Effects {
           spread: 1.35,
           scale: effectScale,
         });
-        this._spawnRing({
-          x: event.x,
-          y: event.y,
-          startRadius: 4 * effectScale,
-          endRadius: 30 * effectScale,
-          life: 0.42,
-          alpha: 0.34,
-          tint: PLAYER_RGB.coreNumber,
-        });
         if (player) {
           this._spawnRing({
             x: player.x,
